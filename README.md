@@ -18,6 +18,29 @@ I'm **Obi Emeka**, known online as **Kelick** (Kel). I'm based in Mushin, Lagos,
 
 Full biography: [BIO.md](BIO.md) · My work: [WORKS.md](WORKS.md) · CVs: [cv/](cv/)
 
+## Install `kelick` — no git clone
+
+```bash
+pip install kelick
+kelick            # bio, works, links, prices
+kelick prices     # KELICK service prices
+```
+
+One-line installer (Linux and Termux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/k3lick/kelick/main/install.sh | sh
+```
+
+Debian/Ubuntu and Termux packages are in this repo — see [packaging/](packaging/):
+
+```bash
+sudo apt install ./kelick_1.0.0_all.deb     # Debian/Ubuntu
+pkg install ./kelick_1.0.0_termux_all.deb   # Termux
+```
+
+Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs) · [Web + CSS](web/)
+
 ## What I do
 
 **KELICK client services** — websites and automation for businesses, priced by type with a free estimator at [kelickhub.com.ng/services](https://kelickhub.com.ng/services):
