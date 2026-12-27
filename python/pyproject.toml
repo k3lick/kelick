@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kelick"
+version = "1.0.0"
+description = "Obi Emeka (Kelick) — bio, works, links and KELICK services, from your terminal"
+readme = {text = "Run `kelick` after installing. Bio, works, links, prices and CVs for Obi Emeka (Kelick). https://github.com/k3lick/kelick", content-type = "text/plain"}
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [{name = "Obi Emeka", email = "01kelick@gmail.com"}]
+keywords = ["kelick", "portfolio", "cli"]
+
+[project.scripts]
+kelick = "kelick.cli:main"
+
+[project.urls]
+Homepage = "https://kelickhub.com.ng"
+Repository = "https://github.com/k3lick/kelick"
+
+[tool.setuptools]
+packages = ["kelick"]
