@@ -1,0 +1,11 @@
+Origin: Kelick
+Label: Kelick
+Suite: stable
+Codename: stable
+Date: Sun, 27 Dec 2026 23:49:10 UTC
+Architectures: all
+Components: main
+Description: Kelick package repository
+SHA256:
+ ae8d099ae23907fd4d0e1eedc01c4d97902f51d83f2f9db12d08bb0478fea248      562 main/binary-all/Packages
+ 62a0f852afda339aed17a4e4900cb50d3a19909ebb92c82dc24278a8b8dc5572      424 main/binary-all/Packages.gz
