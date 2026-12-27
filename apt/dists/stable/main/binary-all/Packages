@@ -1,0 +1,17 @@
+Package: kelick
+Version: 1.0.0
+Architecture: all
+Maintainer: Obi Emeka <01kelick@gmail.com>
+Depends: python3
+Filename: pool/main/k/kelick/kelick_1.0.0_all.deb
+Size: 2316
+MD5sum: 6a08b993d014d037a0f744c22c4cb04c
+SHA1: c8e545e9f98baad8735cd10a7d3e88e6bd75ca50
+SHA256: 5f859fcb76be62cab38cbc8d60bd66470e9c5444696c3f95494f6a394cf8f7d5
+Section: utils
+Priority: optional
+Homepage: https://github.com/k3lick/kelick
+Description: Obi Emeka (Kelick) profile in your terminal
+ Bio, works, links, KELICK service prices and CV links.
+ Run: kelick [bio|works|links|prices|cv]
+
