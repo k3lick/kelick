@@ -1,0 +1,11 @@
+Package: kelick
+Version: 1.0.0
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3
+Maintainer: Obi Emeka <01kelick@gmail.com>
+Homepage: https://github.com/k3lick/kelick
+Description: Obi Emeka (Kelick) profile in your terminal
+ Bio, works, links, KELICK service prices and CV links.
+ Run: kelick [bio|works|links|prices|cv]
