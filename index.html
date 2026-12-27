@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kelick packages</title></head>
+<body><h1>Kelick packages</h1>
+<h2>Debian / Ubuntu</h2><pre>curl -fsSL https://k3lick.github.io/kelick/apt/kelick-archive-keyring.gpg | sudo tee /usr/share/keyrings/kelick-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/kelick-archive-keyring.gpg] https://k3lick.github.io/kelick/apt stable main" | sudo tee /etc/apt/sources.list.d/kelick.list
+sudo apt update && sudo apt install kelick</pre>
+<h2>Termux</h2><pre>curl -fsSL https://k3lick.github.io/kelick/termux/kelick-archive-keyring.gpg -o $PREFIX/etc/apt/trusted.gpg.d/kelick.gpg
+echo "deb https://k3lick.github.io/kelick/termux stable main" > $PREFIX/etc/apt/sources.list.d/kelick.list
+pkg update && pkg install kelick</pre>
+<p>Or simply: pip install kelick</p></body></html>
