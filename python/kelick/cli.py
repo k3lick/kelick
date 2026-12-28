@@ -106,17 +106,19 @@ BANNER = [
 def banner():
     lines = []
     if WIDTH < 50:
+        # Kel's actual logo: gold <K> with lightbulb + {} circuit mark
         lines = [
-            c(GOLD, "█▄▀ █▀▀ █   █ █▀▀ █▄▀"),
-            c(GOLD, "█ █ ██▄ █▄▄ █ █▄▄ █ █"),
-            c(RED, "━" * min(INNER, 22)),
+            c(GOLD, "            \\  |  /"),
+            c(GOLD, "             ╭─{}─╮"),
+            c(GOLD, "              ╲│╱"),
+            c(GOLD, "          ‹   █▄▀   ›"),
+            c(GOLD, "              █ █"),
+            c(GOLD, "          K E L I C K"),
+            c(DIM, "       KNOWLEDGE IS FREE"),
         ]
-        lines.append(c(BOLD, "Obi Emeka") + c(DIM, " · Mushin, Lagos"))
-        lines.append(link("https://kelickhub.com.ng", "kelickhub.com.ng"))
-        lines.append(c(DIM, "AI agents · Security · Design"))
-        lines.append(link("https://www.instagram.com/k3lick", "Instagram @k3lick"))
-        lines.append(link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
-        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick"))
+        lines.append(c(BOLD, "Obi Emeka") + c(DIM, " · ") + link("https://kelickhub.com.ng", "kelickhub.com.ng"))
+        lines.append(link("https://www.instagram.com/k3lick", "IG @k3lick") + c(DIM, " · ") + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
+        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick") + c(DIM, " · Mushin, Lagos"))
         card(lines)
         return
     for i, line in enumerate(BANNER):
@@ -222,14 +224,16 @@ def menu():
 
 def _menu():
     banner()
-    type_out(c(GOLD, "\n  Welcome. Pick a button:\n"))
+    type_out(c(GOLD, "\n  Welcome. Pick a button:\n")) if WIDTH >= 50 else None
     lines = []
     for num, _cmd, label in MENU:
+        if WIDTH < 50 and num == "4":
+            label = "Links — IG, TikTok, website"
         lines.append(f"{c(f'{GOLD_BG};{BLACK}', ' ' + num + ' ')}  {label}")
     card(lines, title="☰  MENU")
     while True:
         try:
-            choice = input(c(GOLD, "\n  Tap a number › ")).strip()
+            choice = input(c(GOLD, "  Tap a number › " if WIDTH < 50 else "\n  Tap a number › ")).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
