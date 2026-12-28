@@ -106,19 +106,21 @@ BANNER = [
 def banner():
     lines = []
     if WIDTH < 50:
-        # Kel's actual logo: gold <K> with lightbulb + {} circuit mark
+        # Kel's actual logo: gold <K> with lightbulb + {} mark, bold
         lines = [
-            c(GOLD, "            \\  |  /"),
-            c(GOLD, "             ╭─{}─╮"),
-            c(GOLD, "              ╲│╱"),
-            c(GOLD, "          ‹   █▄▀   ›"),
-            c(GOLD, "              █ █"),
-            c(GOLD, "          K E L I C K"),
-            c(DIM, "       KNOWLEDGE IS FREE"),
+            c(GOLD, "              \\ | /"),
+            c(GOLD, "               ({})"),
+            c(GOLD, "  ██       █  █       ██"),
+            c(GOLD, "   ██      █ █       ██"),
+            c(GOLD, "    ██     ██       ██"),
+            c(GOLD, "   ██      █ █       ██"),
+            c(GOLD, "  ██       █  █       ██"),
+            c(GOLD, "        K E L I C K"),
+            c(DIM, "     KNOWLEDGE IS FREE"),
         ]
         lines.append(c(BOLD, "Obi Emeka") + c(DIM, " · ") + link("https://kelickhub.com.ng", "kelickhub.com.ng"))
         lines.append(link("https://www.instagram.com/k3lick", "IG @k3lick") + c(DIM, " · ") + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
-        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick") + c(DIM, " · Mushin, Lagos"))
+        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick") + c(DIM, " · Mushin"))
         card(lines)
         return
     for i, line in enumerate(BANNER):
@@ -208,6 +210,32 @@ def show(cmd):
     card(fn(), title=title)
 
 
+# Full-screen splash: Kel's exact logo as gold-to-red dotted art
+SPLASH_EMBLEM = ['⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣶⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠘⠷⣄⣀⣠⣭⣧⣀⠀⣾⠷⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣾⠟⢋⠉⣉⠙⢻⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⠛⠓⢺⡏⢠⣿⠁⠹⣇⠀⣿⡆⠛⠛⠂⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⢿⡈⢷⡀⢼⡏⣠⡿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⣤⣤⣤⣄⡀⢻⡆⢺⡆⣼⠏⠀⢀⣤⣤⣤⣤⣤⡤⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⣷⠀⠸⣿⣿⣿⣿⡇⢐⣿⣾⣷⡿⢀⣴⣿⣿⣿⣿⡿⠋⣠⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⢀⣴⣿⣿⡿⠀⠠⣿⣿⡷⠿⡇⠀⠹⢿⣯⣿⣿⣿⣿⣿⠿⠋⠀⠀⢿⣽⣦⡀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⢀⡴⢟⣵⠟⠉⠀⠀⢀⣿⣿⣆⣴⡇⠀⣠⣾⣿⣿⢿⣿⠟⠁⠀⠀⠀⠀⠀⠘⢿⡙⢦⣄⠀⠀⠀⠀⠀', '⠀⠀⠀⠐⢏⡁⢿⡁⠀⠀⠀⠀⠀⣿⠿⣿⢿⣿⣾⣿⣿⣿⣵⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⣠⣽⠆⢹⡇⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠑⠀⠹⢶⡄⠀⠀⠀⣿⠄⢰⠟⣯⠙⢿⡿⠿⡿⣷⣄⡀⠀⠀⠀⠀⠀⣠⣾⠟⣡⠔⠉⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠑⢤⡙⣷⠀⠀⡏⠀⢸⠀⣯⢸⡆⡙⢦⡀⠉⠍⡿⣦⡀⠀⠀⢸⣟⣡⠞⠁⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠿⢠⣤⣧⡴⣾⠀⡇⢸⡇⣿⠀⠙⢦⣀⠉⠛⠻⣦⠀⠘⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⡀⣀⡴⠛⠁⣠⠾⠋⣤⠏⣼⠇⣿⠀⠀⠀⠈⠢⡀⠀⠀⠱⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⢺⣿⣏⣤⣴⢞⣥⣴⠞⠁⠈⠁⢰⢟⡆⠀⠀⠀⠀⠈⢢⣤⣤⣤⣽⣶⡀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠳⠏⠀⠳⠟⠀⠀⠀⠀⠀⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀']
+SPLASH_TEXT = ['⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⠀⢀⣀⢀⣀⣀⡀⢀⡀⠀⠀⣀⡀⠀⢀⣀⡀⢀⣀⠀⣀⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⣴⡿⠃⣿⡿⠛⠃⣿⡇⠀⠀⣿⡇⣼⡿⠛⠻⢸⣿⣴⡿⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⣿⡄⠀⣿⡿⠿⠇⣿⡇⠀⠀⣿⡇⣿⡇⠀⠀⢸⣿⣿⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⠙⢿⣆⣿⣷⣶⡆⣿⣷⣶⡆⣿⡇⠹⣷⣶⣶⢸⣿⠙⣿⣆⠀⠀⠀⠀⠀⠀⠀⠀⠀', '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀']
+
+
+def splash():
+    lines = SPLASH_EMBLEM + SPLASH_TEXT
+    total = len(lines)
+    pad = max(0, (WIDTH - 42) // 2)
+    for i, line in enumerate(lines):
+        t = i / max(total - 1, 1)
+        r, g, b = 255, int(200 * (1 - t) + 30 * t), int(40 * (1 - t))
+        if COLOUR:
+            print(" " * pad + f"\033[38;2;{r};{g};{b}m{line}{RESET}")
+        else:
+            print(" " * pad + line)
+    msg = "KNOWLEDGE IS FREE"
+    print(c(RED, msg.center(WIDTH)))
+    try:
+        input(c(GOLD, "\n      Press Enter for menu \u203a "))
+    except (EOFError, KeyboardInterrupt):
+        pass
+    sys.stdout.write("\033[H\033[2J")
+    sys.stdout.flush()
+
+
 def menu():
     # Alternate screen: dashboard opens on a fresh page; exit returns
     # to the terminal exactly as it was before `kelick` ran.
@@ -215,6 +243,7 @@ def menu():
         sys.stdout.write("\033[?1049h\033[H\033[2J")
         sys.stdout.flush()
     try:
+        splash()
         return _menu()
     finally:
         if TTY:
