@@ -1,0 +1,21 @@
+# Snap package. Build: snapcraft (needs LXD/Multipass)
+# Snap Store route: free Ubuntu One account, register name "kelick",
+# snapcraft upload --release=stable. Classic confinement needs manual
+# review; strict is fine for this CLI.
+name: kelick
+base: core24
+version: '1.3.0'
+summary: Obi Emeka (Kelick) bio, works, links and KELICK services
+description: |
+  Run `kelick` for bio, works, links, KELICK service prices and CVs.
+grade: stable
+confinement: strict
+apps:
+  kelick:
+    command: bin/kelick
+    plugs: [network]
+parts:
+  kelick:
+    plugin: python
+    source: https://files.pythonhosted.org/packages/56/35/c2fe2a8e97af6b9f0faa14e4fd2c1845b5ecff565dac8d19fa6cdb5cabd4/kelick-1.3.0.tar.gz
+    python-packages: []
