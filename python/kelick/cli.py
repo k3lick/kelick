@@ -1,37 +1,239 @@
-"""kelick command line: bio, works, links, prices, cv."""
-import argparse, sys
-from .data import BIO, WORKS, LINKS, PRICES
+"""kelick — Obi Emeka in your terminal.
+
+Interactive card menu with banner, typing animation and clickable
+links. Direct commands still work: kelick bio|works|links|prices|cv
+Colour/animation disable automatically when not a terminal, when
+NO_COLOR is set, or with KELICK_NO_ANIMATION=1.
+"""
+import argparse
+import os
+import sys
+import time
+
 from . import __version__
+from .data import BIO, LINKS, PRICES, WORKS
+
+TTY = sys.stdout.isatty() and sys.stdin.isatty()
+COLOUR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+ANIMATE = TTY and COLOUR and not os.environ.get("KELICK_NO_ANIMATION")
+
+RESET = "\033[0m"
+GOLD = "1;38;5;220"      # gloomy yellow / gold
+GOLD_BG = "48;5;220"
+RED = "1;38;5;196"
+RED_BG = "48;5;124"      # deep reddish background
+DARK_BG = "48;5;52"      # dark red card body
+BLACK = "1;30"
+WHITE = "1;37"
+CYAN = "38;5;81"
+GREEN = "38;5;84"
+DIM = "2"
+BOLD = "1"
+
+WIDTH = 64
+INNER = WIDTH - 4
+
+
+def c(code, text):
+    return f"\033[{code}m{text}{RESET}" if COLOUR else text
+
+
+def link(url, text=None):
+    text = text or url
+    if not COLOUR:
+        return text
+    # OSC 8 hyperlink — clickable in Termux and modern terminals.
+    return f"\033]8;;{url}\033\\{c(CYAN, text)}\033]8;;\033\\"
+
+
+def type_out(text, delay=0.012):
+    if not ANIMATE:
+        print(text)
+        return
+    for ch in text:
+        sys.stdout.write(ch)
+        sys.stdout.flush()
+        if ch not in " \n":
+            time.sleep(delay)
+    sys.stdout.write("\n")
+
+
+def visible_len(s):
+    import re
+    s = re.sub(r"\033\]8;;[^\033]*\033\\", "", s)
+    s = re.sub(r"\033\[[0-9;]*m", "", s)
+    return len(s)
+
+
+def card(lines, title=None):
+    """Box card with gold border and deep-red body."""
+    top = "╔" + "═" * (WIDTH - 2) + "╗"
+    bottom = "╚" + "═" * (WIDTH - 2) + "╝"
+    print(c(GOLD, top))
+    if title:
+        t = f"  {title}  "
+        pad = WIDTH - 2 - visible_len(t)
+        print(c(GOLD, "║") + c(f"{RED_BG};{WHITE}", t + " " * pad) + c(GOLD, "║"))
+        print(c(GOLD, "╠" + "═" * (WIDTH - 2) + "╣"))
+    for line in lines:
+        pad = INNER - visible_len(line)
+        body = "  " + line + " " * max(pad, 0) + "  "
+        if COLOUR:
+            body = body.replace(RESET, RESET + f"\033[{DARK_BG}m")
+        print(c(GOLD, "║") + c(DARK_BG, body) + c(GOLD, "║"))
+    print(c(GOLD, bottom))
+
+
+BANNER = [
+    " ██╗  ██╗███████╗██╗     ██╗ ██████╗██╗  ██╗",
+    " ██║ ██╔╝██╔════╝██║     ██║██╔════╝██║ ██╔╝",
+    " █████╔╝ █████╗  ██║     ██║██║     █████╔╝",
+    " ██╔═██╗ ██╔══╝  ██║     ██║██║     ██╔═██╗",
+    " ██║  ██║███████╗███████╗██║╚██████╗██║  ██╗",
+    " ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝ ╚═════╝╚═╝  ╚═╝",
+]
+
+
+def banner():
+    lines = []
+    for i, line in enumerate(BANNER):
+        lines.append(c(RED if i == len(BANNER) - 1 else GOLD, line))
+    lines.append("")
+    lines.append(
+        c(BOLD, "Obi Emeka") + c(DIM, "  ·  Mushin, Lagos  ·  ")
+        + link("https://kelickhub.com.ng", "kelickhub.com.ng")
+    )
+    lines.append(c(DIM, "AI/LLM agents · Cybersecurity · Design · Teacher"))
+    lines.append(
+        link("https://www.instagram.com/k3lick", "Instagram @k3lick")
+        + c(DIM, "   ")
+        + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub")
+        + c(DIM, "   ")
+        + link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick")
+    )
+    card(lines)
+
+
+def bio_lines():
+    import textwrap
+    out = []
+    for para in BIO.split("\n"):
+        out.extend(textwrap.wrap(para, INNER) or [""])
+    return out
+
+
+def works_lines():
+    out = []
+    for name, url, desc in WORKS:
+        out.append(f"{c(GREEN, '●')} {c(BOLD, name)}")
+        out.append(f"  {desc}")
+        out.append(f"  {link(url)}")
+    return out
+
+
+def links_lines():
+    width = max(len(k) for k in LINKS)
+    out = []
+    for key, value in LINKS.items():
+        shown = link(value) if value.startswith("http") else c(CYAN, value)
+        out.append(f"{c(GOLD, key.ljust(width))}  {shown}")
+    return out
+
+
+def prices_lines():
+    width = max(len(name) for name, _ in PRICES)
+    out = []
+    for name, price in PRICES:
+        dots = "." * (width - len(name) + 3)
+        out.append(f"{name} {c(DIM, dots)} {c(GREEN, '₦' + format(price, ','))}")
+    out.append("")
+    out.append(c(DIM, "50% deposit · 50% before handover"))
+    out.append("Estimator  " + link("https://kelickhub.com.ng/services"))
+    out.append("WhatsApp   " + c(CYAN, "0806 604 8530"))
+    return out
+
+
+def cv_lines():
+    return [
+        link("https://github.com/k3lick/kelick/tree/main/cv"),
+        "AI and Automation · Cybersecurity · Graphic Design and Video",
+    ]
+
+
+SECTIONS = {
+    "bio": ("◆  ABOUT ME", bio_lines),
+    "works": ("▸  SELECTED WORK", works_lines),
+    "links": ("↗  FIND ME — tap a link", links_lines),
+    "prices": ("₦  KELICK SERVICES", prices_lines),
+    "cv": ("▤  MY CVs", cv_lines),
+}
+
+MENU = [
+    ("1", "bio", "About me"),
+    ("2", "works", "My work"),
+    ("3", "prices", "Service prices"),
+    ("4", "links", "Links — Instagram, TikTok, website"),
+    ("5", "cv", "My CVs"),
+    ("0", "exit", "Exit"),
+]
+
+
+def show(cmd):
+    title, fn = SECTIONS[cmd]
+    card(fn(), title=title)
+
+
+def menu():
+    banner()
+    type_out(c(GOLD, "\n  Welcome. Pick a button:\n"))
+    lines = []
+    for num, _cmd, label in MENU:
+        lines.append(f"{c(f'{GOLD_BG};{BLACK}', ' ' + num + ' ')}  {label}")
+    card(lines, title="☰  MENU")
+    while True:
+        try:
+            choice = input(c(GOLD, "\n  Tap a number › ")).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        picked = {num: cmd for num, cmd, _ in MENU}.get(choice)
+        if picked == "exit" or choice.lower() in ("q", "quit", "exit"):
+            type_out(c(GOLD, "\n  Thanks for stopping by — kelickhub.com.ng\n"))
+            return 0
+        if picked:
+            print()
+            show(picked)
+        else:
+            print(c(RED, "  Pick 1–5, or 0 to exit."))
+
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="kelick", description="Obi Emeka (Kelick) — bio, works, links and services.")
-    p.add_argument("--version", action="version", version=f"kelick {__version__}")
-    sub = p.add_subparsers(dest="cmd")
+    parser = argparse.ArgumentParser(
+        prog="kelick",
+        description="Obi Emeka (Kelick) — bio, works, links and services.",
+    )
+    parser.add_argument("--version", action="version", version=f"kelick {__version__}")
+    sub = parser.add_subparsers(dest="cmd")
     for name in ("bio", "works", "links", "prices", "cv", "all"):
         sub.add_parser(name)
-    args = p.parse_args(argv)
-    cmd = args.cmd or "all"
-    if cmd in ("bio", "all"):
-        print(BIO + "\n")
-    if cmd in ("works", "all"):
-        print("Works:")
-        for name, url, desc in WORKS:
-            print(f"  {name} — {desc}\n    {url}")
-        print()
-    if cmd in ("links", "all"):
-        print("Links:")
-        for k, v in LINKS.items():
-            print(f"  {k}: {v}")
-        print()
-    if cmd in ("prices", "all"):
-        print("KELICK services (50% deposit, 50% before handover):")
-        for name, price in PRICES:
-            print(f"  {name}: \u20a6{price:,}")
-        print("  Estimator: https://kelickhub.com.ng/services")
-    if cmd == "cv":
-        print("CVs: https://github.com/k3lick/kelick/tree/main/cv")
-        print("  AI and Automation / Cybersecurity / Graphic Design and Video")
+    args = parser.parse_args(argv)
+
+    if args.cmd is None:
+        if TTY:
+            return menu()
+        banner()
+        for cmd in ("bio", "works", "links", "prices"):
+            show(cmd)
+        return 0
+    if args.cmd == "all":
+        banner()
+        for cmd in ("bio", "works", "links", "prices"):
+            show(cmd)
+        return 0
+    banner()
+    show(args.cmd)
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
