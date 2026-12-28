@@ -30,7 +30,8 @@ GREEN = "38;5;84"
 DIM = "2"
 BOLD = "1"
 
-WIDTH = 64
+import shutil
+WIDTH = max(34, min(64, shutil.get_terminal_size((64, 24)).columns - 2))
 INNER = WIDTH - 4
 
 
@@ -75,7 +76,15 @@ def card(lines, title=None):
         pad = WIDTH - 2 - visible_len(t)
         print(c(GOLD, "║") + c(f"{RED_BG};{WHITE}", t + " " * pad) + c(GOLD, "║"))
         print(c(GOLD, "╠" + "═" * (WIDTH - 2) + "╣"))
+    import textwrap as _tw
+    wrapped = []
     for line in lines:
+        if visible_len(line) <= INNER:
+            wrapped.append(line)
+        else:
+            # wrap plain text; coloured long lines are shortened by caller
+            wrapped.extend(_tw.wrap(line, INNER) or [""])
+    for line in wrapped:
         pad = INNER - visible_len(line)
         body = "  " + line + " " * max(pad, 0) + "  "
         if COLOUR:
@@ -96,6 +105,20 @@ BANNER = [
 
 def banner():
     lines = []
+    if WIDTH < 50:
+        lines = [
+            c(GOLD, "█▄▀ █▀▀ █   █ █▀▀ █▄▀"),
+            c(GOLD, "█ █ ██▄ █▄▄ █ █▄▄ █ █"),
+            c(RED, "━" * min(INNER, 22)),
+        ]
+        lines.append(c(BOLD, "Obi Emeka") + c(DIM, " · Mushin, Lagos"))
+        lines.append(link("https://kelickhub.com.ng", "kelickhub.com.ng"))
+        lines.append(c(DIM, "AI agents · Security · Design"))
+        lines.append(link("https://www.instagram.com/k3lick", "Instagram @k3lick"))
+        lines.append(link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
+        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick"))
+        card(lines)
+        return
     for i, line in enumerate(BANNER):
         lines.append(c(RED if i == len(BANNER) - 1 else GOLD, line))
     lines.append("")
@@ -135,7 +158,7 @@ def links_lines():
     width = max(len(k) for k in LINKS)
     out = []
     for key, value in LINKS.items():
-        shown = link(value) if value.startswith("http") else c(CYAN, value)
+        shown = link(value, value.replace("https://", "") if WIDTH < 50 else value) if value.startswith("http") else c(CYAN, value)
         out.append(f"{c(GOLD, key.ljust(width))}  {shown}")
     return out
 
@@ -148,7 +171,7 @@ def prices_lines():
         out.append(f"{name} {c(DIM, dots)} {c(GREEN, '₦' + format(price, ','))}")
     out.append("")
     out.append(c(DIM, "50% deposit · 50% before handover"))
-    out.append("Estimator  " + link("https://kelickhub.com.ng/services"))
+    out.append("Estimator  " + link("https://kelickhub.com.ng/services", "kelickhub.com.ng/services"))
     out.append("WhatsApp   " + c(CYAN, "0806 604 8530"))
     return out
 
@@ -184,6 +207,20 @@ def show(cmd):
 
 
 def menu():
+    # Alternate screen: dashboard opens on a fresh page; exit returns
+    # to the terminal exactly as it was before `kelick` ran.
+    if TTY:
+        sys.stdout.write("\033[?1049h\033[H\033[2J")
+        sys.stdout.flush()
+    try:
+        return _menu()
+    finally:
+        if TTY:
+            sys.stdout.write("\033[?1049l")
+            sys.stdout.flush()
+
+
+def _menu():
     banner()
     type_out(c(GOLD, "\n  Welcome. Pick a button:\n"))
     lines = []
