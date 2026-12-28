@@ -1,0 +1,28 @@
+# Arch Linux PKGBUILD. Build: makepkg -si
+# AUR route (free account): push this as package "kelick" (or
+# python-kelick per AUR naming) to aur.archlinux.org; users then use
+# an AUR helper: yay -S kelick
+# Own pacman repo layout: kelick-1.3.0-1-any.pkg.tar.zst + repo-add
+# kelick.db.tar.gz, host it, users add [kelick] Server=... to
+# /etc/pacman.conf, then: sudo pacman -Sy kelick
+pkgname=kelick
+pkgver=1.3.0
+pkgrel=1
+pkgdesc="Obi Emeka (Kelick) bio, works, links and KELICK services in your terminal"
+arch=('any')
+url="https://kelickhub.com.ng"
+license=('MIT')
+depends=('python>=3.8')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("https://files.pythonhosted.org/packages/56/35/c2fe2a8e97af6b9f0faa14e4fd2c1845b5ecff565dac8d19fa6cdb5cabd4/kelick-1.3.0.tar.gz")
+sha256sums=('51af91db6e47a1651dda5a87aebd95221bdb7c9ccb6487e1f4e8da19f8e46e06')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}
