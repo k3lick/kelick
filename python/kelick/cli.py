@@ -41,7 +41,10 @@ def c(code, text):
 
 def link(url, text=None):
     text = text or url
-    if not COLOUR:
+    # Only https links become OSC 8 hyperlinks; anything else (or a
+    # URL carrying control characters) renders as plain text, so a
+    # bad data entry can never inject terminal escape sequences.
+    if not COLOUR or not url.startswith("https://") or any(ord(ch) < 32 for ch in url):
         return text
     # OSC 8 hyperlink — clickable in Termux and modern terminals.
     return f"\033]8;;{url}\033\\{c(CYAN, text)}\033]8;;\033\\"
@@ -142,11 +145,40 @@ def banner():
 
 
 def bio_lines():
+    """Structured profile — existing BIO/WORKS/LINKS facts only."""
     import textwrap
+    sections = [
+        ("IDENTITY", [
+            "Obi Emeka (Kelick) — Mushin, Lagos, Nigeria.",
+            "Runs KELICK and Kelick Tech Hub (kelickhub.com.ng).",
+        ]),
+        ("PROFESSIONAL EXPERTISE", [
+            "AI/LLM agent specialist · Cybersecurity · Design.",
+            "Free C++/Linux teaching and daily tech news.",
+            "Websites and automation for businesses.",
+        ]),
+        ("EDUCATION", [
+            "Computer Science graduate, YABATECH.",
+        ]),
+        ("PROJECTS", [f"{name} — {desc}" for name, _url, desc in WORKS]),
+        ("EXPERIENCE", [
+            "Bug bounty hunter and graphic designer since 2017.",
+            "Author and musician.",
+        ]),
+        ("CONTACT", [
+            "Website   kelickhub.com.ng",
+            "Email     01kelick@gmail.com",
+            "WhatsApp  0806 604 8530",
+            "GitHub    github.com/k3lick",
+        ]),
+    ]
     out = []
-    for para in BIO.split("\n"):
-        out.extend(textwrap.wrap(para, INNER) or [""])
-    return out
+    for title, items in sections:
+        out.append(c(GOLD, title))
+        for item in items:
+            out.extend("  " + ln for ln in textwrap.wrap(item, INNER - 2))
+        out.append("")
+    return out[:-1]
 
 
 def works_lines():
@@ -188,20 +220,20 @@ def cv_lines():
 
 
 SECTIONS = {
-    "bio": ("◆  ABOUT ME", bio_lines),
-    "works": ("▸  SELECTED WORK", works_lines),
-    "links": ("↗  FIND ME — tap a link", links_lines),
-    "prices": ("₦  KELICK SERVICES", prices_lines),
-    "cv": ("▤  MY CVs", cv_lines),
+    "bio": ("[1] ABOUT ME", bio_lines),
+    "works": ("[2] MY WORK", works_lines),
+    "prices": ("[3] SERVICE PRICES", prices_lines),
+    "links": ("[4] LINKS", links_lines),
+    "cv": ("[5] MY CV", cv_lines),
 }
 
 MENU = [
-    ("1", "bio", "About me"),
-    ("2", "works", "My work"),
-    ("3", "prices", "Service prices"),
-    ("4", "links", "Links — Instagram, TikTok, website"),
-    ("5", "cv", "My CVs"),
-    ("0", "exit", "Exit"),
+    ("1", "bio", "ABOUT ME"),
+    ("2", "works", "MY WORK"),
+    ("3", "prices", "SERVICE PRICES"),
+    ("4", "links", "LINKS"),
+    ("5", "cv", "MY CV"),
+    ("0", "exit", "EXIT"),
 ]
 
 
@@ -274,7 +306,28 @@ def splash():
             pass
     sys.stdout.write("\033[H\033[2J"); sys.stdout.flush()
 
+def _restore_terminal():
+    if TTY:
+        try:
+            sys.stdout.write("\033[?7h\033[?25h\033[?1049l")
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+
 def menu():
+    # Restore the terminal even if killed (SIGTERM/SIGHUP), not only
+    # on clean exit — otherwise the shell is left in alternate screen
+    # with hidden cursor and autowrap off.
+    import signal
+    def _on_signal(signum, _frame):
+        _restore_terminal()
+        raise SystemExit(128 + signum)
+    for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)):
+        try:
+            signal.signal(sig, _on_signal)
+        except (ValueError, OSError):
+            pass  # not main thread / unsupported: finally still covers exit
     # Alternate screen: dashboard opens on a fresh page; exit returns
     # to the terminal exactly as it was before `kelick` ran.
     if TTY:
@@ -286,9 +339,7 @@ def menu():
         splash()
         return _menu()
     finally:
-        if TTY:
-            sys.stdout.write("\033[?7h\033[?25h\033[?1049l")
-            sys.stdout.flush()
+        _restore_terminal()
 
 
 
@@ -498,28 +549,111 @@ def _panel(grid,x,y,w,h,title,phase):
         _put(grid,x+1,y+h-2,"⌞",_RED,_PANEL); _put(grid,x+w-2,y+h-2,"⌟",_RED,_PANEL)
     _put(grid,x+3,y,f" {title} "[:max(0,w-6)],_GOLD,_PANEL)
 
-def _meter(grid,x,y,label,val,phase,w=12):
-    val=max(0.0,min(1.0,val)); _put(grid,x,y,label,_DIM,_PANEL)
-    filled=int(round(w*val))
+def _meter(grid,x,y,label,val,phase,w=12,text=None):
+    """Bar with numerical value beside it. val=None -> n/a, empty bar."""
+    _put(grid,x,y,label,_DIM,_PANEL)
+    bx=x+len(label)+1
+    if val is None:
+        filled=0; shown=text or "n/a"
+    else:
+        val=max(0.0,min(1.0,val)); filled=int(round(w*val))
+        shown=text or f"{val*100:.0f}%"
     for i in range(w):
-        _put(grid,x+len(label)+1+i,y,"█" if i<filled else "░",
+        _put(grid,bx+i,y,"█" if i<filled else "░",
              _motion(i/max(w,1)*0.5+phase) if i<filled else (80,55,40),_PANEL)
+    _put(grid,bx+w+1,y,shown,_WHITE,_PANEL)
 
-def _sysvals(phase):
-    # CPU/MEM real where the OS exposes them; NET/PWR are simulated
-    # decoration and labelled with * wherever shown.
-    try: cpu=min(1.0,os.getloadavg()[0]/max(1,os.cpu_count() or 1))
-    except Exception: cpu=0.5
-    mem=0.5
+_METRIC_STATE={}
+def _read_text(path):
+    with open(path, encoding="utf-8", errors="ignore") as fh:
+        return fh.read()
+
+
+def _cpu_percent():
+    """Actual CPU utilisation from /proc/stat jiffy deltas."""
+    try:
+        parts=[int(v) for v in _read_text("/proc/stat").splitlines()[0].split()[1:]]
+    except Exception:
+        return None
+    idle=parts[3]+(parts[4] if len(parts)>4 else 0); total=sum(parts)
+    prev=_METRIC_STATE.get("cpu")
+    _METRIC_STATE["cpu"]=(idle,total)
+    if not prev or total<=prev[1]:
+        return None  # first frame: no delta yet, honest n/a
+    return min(1.0, max(0.0, 1-(idle-prev[0])/(total-prev[1])))
+
+def _mem_percent():
     try:
         info={}
-        for line in open("/proc/meminfo"):
+        for line in _read_text("/proc/meminfo").splitlines():
             k,v=line.split(":",1); info[k]=float(v.split()[0])
-        if info.get("MemTotal"): mem=1-info.get("MemAvailable",0)/info["MemTotal"]
-    except Exception: pass
-    import math
-    net=0.65+0.25*math.sin(phase*6.283); pwr=0.74
-    return cpu,mem,net,pwr
+        total=info.get("MemTotal",0); avail=info.get("MemAvailable",0)
+        if total:
+            return 1-avail/total, f"{(total-avail)/1048576:.1f}/{total/1048576:.1f}G"
+    except Exception:
+        pass
+    return None,None
+
+def _net_status():
+    """Real interface state + throughput delta. No fabricated values."""
+    import glob
+    up=[]; rx=tx=0
+    for path in sorted(glob.glob("/sys/class/net/*")):
+        name=path.rsplit("/",1)[-1]
+        if name=="lo": continue
+        try:
+            state=_read_text(path+"/operstate").strip()
+            rx+=int(_read_text(path+"/statistics/rx_bytes"))
+            tx+=int(_read_text(path+"/statistics/tx_bytes"))
+        except Exception:
+            continue
+        if state=="up": up.append(name)
+    now=time.time(); prev=_METRIC_STATE.get("net")
+    _METRIC_STATE["net"]=(now,rx,tx)
+    rate=None
+    if prev and now>prev[0]:
+        rate=max(0.0, ((rx-prev[1])+(tx-prev[2]))/(now-prev[0])/1024)  # KiB/s
+    return up,rate
+
+def _battery():
+    """Battery % where supported: sysfs, else Termux API, else n/a."""
+    import glob, json, shutil as _sh, subprocess
+    for cap in sorted(glob.glob("/sys/class/power_supply/*/capacity")):
+        try:
+            pct=min(100,max(0,int(_read_text(cap))))
+            status=""
+            try: status=_read_text(cap.replace("capacity","status")).strip()
+            except Exception: pass
+            return pct/100, f"{pct}%{chr(32)+status[:4] if status else chr(39)+chr(39)}"
+        except Exception:
+            continue
+    now=time.time(); cached=_METRIC_STATE.get("batt")
+    if cached and now-cached[0]<15:
+        return cached[1],cached[2]
+    result=(None,None)
+    exe=_sh.which("termux-battery-status")
+    if exe:
+        try:
+            out=subprocess.run([exe],capture_output=True,text=True,timeout=3)
+            data=json.loads(out.stdout); pct=min(100,max(0,int(data["percentage"])))
+            result=(pct/100,f"{pct}% {str(data.get('status',''))[:4]}".strip())
+        except Exception:
+            pass
+    _METRIC_STATE["batt"]=(now,result[0],result[1])
+    return result
+
+def _sysvals(phase):
+    # Cache 1s: dashboard redraws at 5fps, /proc + sysfs reads and
+    # the battery subprocess must not run on every frame.
+    now=time.time(); cached=_METRIC_STATE.get("sysvals")
+    if cached and now-cached[0]<1.0:
+        return cached[1]
+    cpu=_cpu_percent(); mem,mem_text=_mem_percent()
+    up,rate=_net_status(); batt,batt_text=_battery()
+    vals={"cpu":cpu,"mem":mem,"mem_text":mem_text,"net_up":up,
+            "net_rate":rate,"batt":batt,"batt_text":batt_text}
+    _METRIC_STATE["sysvals"]=(now,vals)
+    return vals
 
 def _clock_up():
     clock=time.strftime("%H:%M:%S")
@@ -538,7 +672,7 @@ def _logo_put(grid,cx,y,w,phase,emblem_only=False):
     return len(lines)
 
 def _menu_put(grid,x,y,phase,compact=False):
-    labels=["About me","My work","Service prices","Links","My CVs","Exit"]
+    labels=[label for _n,_c,label in MENU]
     for i,(num,_cmd,_label) in enumerate(MENU):
         yy=y+(i if compact else i*2)
         _put(grid,x,yy,f"[{num}]",_motion(i/10+phase),(55,13,13))
@@ -546,7 +680,7 @@ def _menu_put(grid,x,y,phase,compact=False):
 
 def _keyboard(grid,y,cols,phase):
     _panel(grid,0,y,cols,4,"COMMAND KEYBOARD" if cols>=64 else "COMMAND",phase)
-    keys=["1 ABOUT","2 WORK","3 PRICES","4 LINKS","5 CVs","0 EXIT"]
+    keys=["1 ABOUT ME","2 MY WORK","3 PRICES","4 LINKS","5 MY CV","0 EXIT"] if cols>=100 else ["1 ABOUT","2 WORK","3 PRICES","4 LINKS","5 MY CV","0 EXIT"]
     if cols>=64:
         kw=(cols-2)//6
         for i,k in enumerate(keys):
@@ -570,7 +704,7 @@ def _terminal_put(grid,x,y,w,phase):
 def _dashboard_frame(rain, phase, prompt_text, view=None):
     size=shutil.get_terminal_size((64,24)); cols,rows=size.columns,size.lines
     gh=max(1,rows-1); grid=_grid(cols,gh,rain)
-    cpu,mem,net,pwr=_sysvals(phase); clock,up=_clock_up()
+    m=_sysvals(phase); cpu,mem=m['cpu'],m['mem']; clock,up=_clock_up()
     form="LAPTOP" if cols>=100 else "TABLET" if cols>=64 else "MOBILE"
     if view is not None:
         title,page_lines,page_note=view
@@ -591,8 +725,12 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
     if cols>=100:  # laptop three-column
         lw=rw=28; cw=cols-lw-rw-2; cx=lw+1; rx=cx+cw+1
         _panel(grid,0,1,lw,main_h,"SYSTEM",phase)
-        for i,(lab,val) in enumerate([("CPU",cpu),("MEM",mem),("NET*",net),("PWR*",pwr)]):
-            _meter(grid,2,3+i*2,lab,val,phase,15)
+        _meter(grid,2,3,"CPU",cpu,phase,11)
+        _meter(grid,2,5,"MEM",mem,phase,11,text=m["mem_text"])
+        _put(grid,2,7,"NET  "+(("UP "+",".join(m["net_up"]))[:20] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
+        if m["net_rate"] is not None:
+            _put(grid,2,8,f"     {m['net_rate']:.0f} KiB/s",_DIM,_PANEL)
+        _meter(grid,2,9,"BAT",m["batt"],phase,11,text=m["batt_text"])
         _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
         _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
         _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
@@ -600,7 +738,6 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         _put(grid,2,16,"─ MENU ─",_GOLD,_PANEL)
         _menu_put(grid,2,18,phase)
         _put(grid,2,1+main_h-3,f"kelick {__version__}",_DIM,_PANEL)
-        _put(grid,2,1+main_h-2,"* simulated meter",_DIM,_PANEL)
         th=max(8,main_h//3); lh=main_h-th
         _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
         logo_w=max(22,min(32,cw-24, (lh-5)*2))
@@ -615,21 +752,27 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         for i,s in enumerate(["Obi Emeka","AI/LLM Agent Dev","C++ · Linux Teacher","Mushin, Lagos","","IG     @k3lick","TikTok @kelickhub","YT     @Kel_ick","Web    kelickhub","       .com.ng"]):
             if 3+i<1+ph: _put(grid,rx+2,3+i,s,_WHITE if i<4 else _CHAMP,_PANEL)
         _panel(grid,rx,1+ph,rw,main_h-ph,"NETWORK",phase)
-        _meter(grid,rx+2,3+ph,"UP*",net,phase,14); _meter(grid,rx+2,5+ph,"DN*",mem,phase,14)
+        _put(grid,rx+2,3+ph,"LINK "+(("UP "+",".join(m["net_up"]))[:18] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
+        if m["net_rate"] is not None:
+            _put(grid,rx+2,4+ph,f"RATE {m['net_rate']:.0f} KiB/s",_WHITE,_PANEL)
+        _meter(grid,rx+2,5+ph,"BAT",m["batt"],phase,11,text=m["batt_text"])
         for i,s in enumerate(["NODES 6 COUNTRIES","OKAVANGO ● SYNC","GITHUB k3lick",f"PYPI kelick {__version__}","PACKAGES ● LIVE"]):
             yy=7+ph+i*2
             if yy<1+main_h: _put(grid,rx+2,yy,s,_DIM,_PANEL)
     elif cols>=64:  # tablet two-column
         lw=30; cw=cols-lw-1; cx=lw+1
         _panel(grid,0,1,lw,main_h,"SYSTEM",phase)
-        for i,(lab,val) in enumerate([("CPU",cpu),("MEM",mem),("NET*",net),("PWR*",pwr)]):
-            _meter(grid,2,3+i*2,lab,val,phase,16)
+        _meter(grid,2,3,"CPU",cpu,phase,12)
+        _meter(grid,2,5,"MEM",mem,phase,12,text=m["mem_text"])
+        _put(grid,2,7,"NET  "+(("UP "+",".join(m["net_up"]))[:22] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
+        if m["net_rate"] is not None:
+            _put(grid,2,8,f"     {m['net_rate']:.0f} KiB/s",_DIM,_PANEL)
+        _meter(grid,2,9,"BAT",m["batt"],phase,12,text=m["batt_text"])
         _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
         _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
         _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
         _put(grid,2,15,"─ MENU ─",_GOLD,_PANEL)
         _menu_put(grid,2,17,phase,compact=main_h<30)
-        _put(grid,2,1+main_h-2,"* simulated meter",_DIM,_PANEL)
         th=max(8,main_h//3); lh=main_h-th
         _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
         logo_w=max(20,min(30,cw-16,(lh-5)*2))
@@ -643,16 +786,17 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         y=1
         sys_h=7 if gh>=44 else 5
         _panel(grid,0,y,cols,sys_h,"SYSTEM",phase)
-        mw=max(6,(cols-18)//2)
+        mw=max(4,(cols-24)//2)
         _meter(grid,2,y+1,"CPU",cpu,phase,mw); _meter(grid,cols//2+2,y+1,"MEM",mem,phase,mw)
         if sys_h>=7:
-            _meter(grid,2,y+2,"NET*",net,phase,mw); _meter(grid,cols//2+2,y+2,"PWR*",pwr,phase,mw)
+            _put(grid,2,y+2,"NET "+(("UP "+",".join(m["net_up"]))[:16] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
+            _meter(grid,cols//2+2,y+2,"BAT",m["batt"],phase,mw,text=m["batt_text"])
             _put(grid,2,y+3,f"SESSION {up}  LAGOS NG",_WHITE,_PANEL)
             _put(grid,2,y+4,"STATUS ● ONLINE",_GREEN,_PANEL)
-            _put(grid,2,y+5,f"kelick {__version__}  *sim meter",_DIM,_PANEL)
+            _put(grid,2,y+5,f"kelick {__version__}",_DIM,_PANEL)
         else:
-            _put(grid,2,y+2,f"{clock} ● ONLINE *sim",_GREEN,_PANEL)
-            _put(grid,2,y+3,f"kelick {__version__}",_DIM,_PANEL)
+            _put(grid,2,y+2,f"{clock} ● ONLINE",_GREEN,_PANEL)
+            _put(grid,2,y+3,f"kelick {__version__}  SESSION {up}",_DIM,_PANEL)
         y+=sys_h
         # Reserve menu/profile 8, terminal 6, keyboard 4, prompt row.
         logo_h=max(9,gh-y-8-6-4)
@@ -744,24 +888,56 @@ def _show_card(rain, cmd):
             return
 
 
+def _exit_sequence(rain):
+    """Confirm, stop animation, closing emblem. True = exit."""
+    lines = ["", "Shut down KELICK-OS?", "",
+             "[Y] EXIT    [N] BACK TO DASHBOARD", ""]
+    try:
+        choice = _read_choice(rain, "  Confirm exit? Y/N › ",
+                              view=("[0] EXIT", lines, ""))
+    except (EOFError, KeyboardInterrupt):
+        return True
+    if choice.lower() not in ("y", "yes", "0"):
+        return False
+    # Closing emblem: static frame (animation stopped), then cleanup
+    # happens in menu()'s finally (cursor/autowrap/alternate screen).
+    size = shutil.get_terminal_size((64, 24))
+    cols, rows = size.columns, size.lines
+    grid = _grid(cols, max(1, rows - 1))
+    logo_w = max(18, min(30, cols - 14))
+    n = _logo_put(grid, cols // 2, max(1, rows // 2 - 8), logo_w, 0.0)
+    _putc(grid, cols // 2, max(1, rows // 2 - 8) + n, "KNOWLEDGE IS FREE", _RED, _PANEL)
+    _putc(grid, cols // 2, max(1, rows // 2 - 8) + n + 2,
+          "KELICK-OS closed · kelickhub.com.ng", _CHAMP, _PANEL)
+    _draw_dashboard(_render_lines(grid, ""), cols, rows)
+    time.sleep(1.2)
+    return True
+
+
 def _menu():
     rain = _Rain(shutil.get_terminal_size((64, 24)).columns)
+    note = ""
     while True:
         try:
-            choice = _read_choice(rain, "  Tap a number › ")
+            choice = _read_choice(rain, note + "  Tap a number 0-5 › ")
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
+        note = ""
         picked = {num: cmd for num, cmd, _ in MENU}.get(choice)
         if picked == "exit" or choice.lower() in ("q", "quit", "exit"):
-            return 0
+            if _exit_sequence(rain):
+                return 0
+            continue
         if picked:
             try:
                 _show_card(rain, picked)
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
-        # invalid choice: redraw dashboard
+        elif choice:
+            note = "  Invalid — tap 0-5 ·"
+        # empty/invalid choice: redraw dashboard with validation note
 
 
 def main(argv=None):
@@ -793,4 +969,12 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        # e.g. `kelick all | head` — exit quietly, no traceback.
+        try:
+            sys.stdout.close()
+        except Exception:
+            pass
+        sys.exit(0)
