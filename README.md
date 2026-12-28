@@ -20,14 +20,6 @@ Full biography: [BIO.md](BIO.md) · My work: [WORKS.md](WORKS.md) · CVs: [cv/](
 
 ## Install `kelick` — no git clone
 
-The quickest route, on any platform with Python:
-
-```bash
-pip install kelick
-kelick            # bio, works, links, prices
-kelick prices     # KELICK service prices
-```
-
 ### Linux (bash) — Debian/Ubuntu
 
 One-time source setup, then install by name:
@@ -38,6 +30,40 @@ echo "deb [signed-by=/usr/share/keyrings/kelick-archive-keyring.gpg] https://kel
 sudo apt update && sudo apt install kelick
 ```
 
+### Linux (bash) — Fedora/RHEL (dnf) and openSUSE (zypper)
+
+Package definition ready in [packaging/rpm/](packaging/rpm/); hosted RPM repo coming. Until then:
+
+```bash
+pip install kelick
+kelick
+```
+
+### Linux (bash) — Arch (pacman/AUR)
+
+Package definition ready in [packaging/arch/](packaging/arch/). Until the AUR package is published:
+
+```bash
+pip install kelick
+kelick
+```
+
+### Linux (bash) — Alpine, Gentoo, Nix, Flatpak, Snap
+
+Definitions ready in [packaging/](packaging/) (`alpine/`, `gentoo/`, `nix/`, `flatpak/`, `snap/`). Nix users can run it straight from GitHub once pushed:
+
+```bash
+nix run github:k3lick/kelick?dir=packaging/nix
+```
+
+Everywhere else with Python:
+
+```bash
+pip install kelick
+kelick            # bio, works, links, prices
+kelick prices     # KELICK service prices
+```
+
 ### macOS
 
 ```bash
@@ -45,12 +71,31 @@ pip install kelick
 kelick
 ```
 
+Homebrew formula ready in [packaging/homebrew/](packaging/homebrew/); once the tap is published: `brew tap k3lick/kelick && brew install kelick`.
+
 ### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/k3lick/kelick/main/install.ps1 | iex
+kelick
+```
+
+Or simply:
 
 ```powershell
 pip install kelick
 kelick
 ```
+
+Scoop, Chocolatey and winget definitions ready in [packaging/](packaging/) (`scoop/`, `chocolatey/`, `winget/`), publishing pending.
+
+### iOS
+
+There is no system package install on iOS. Honest options:
+
+- **Web (works now):** open [kelickhub.com.ng](https://kelickhub.com.ng) in Safari, Share → Add to Home Screen.
+- **a-Shell / Pythonista (App Store):** inside the app run `pip install kelick`, then `kelick`.
+- **Native app:** needs an Apple Developer account and App Store review — not published yet.
 
 ### Termux
 
@@ -91,3 +136,33 @@ Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs
 - **PR Guardian** — an AI agent that reviews pull requests for security and safety issues
 - **SentinAI Guardian** — a security guardrail tool for AI agents
 - **Okavango** — contributor to the open-source six-country African KYC and payments toolkit (Nigeria team)
+- **Agensi skill packs** — agent skills listed on [agensi.io/creators/k3lick](https://agensi.io/creators/k3lick)
+- **Kelingua** — a translator app covering 305 languages
+- **Forensic ML projects** — five honest baseline projects (image manipulation, bloodstain age, person re-identification, audio splicing, document tampering)
+- **Play builds** — HussHuss Dab Tracker, Kelick Sign Interpreter (ASL fingerspelling), Kelick X-Ray Mirror
+
+More detail in [WORKS.md](WORKS.md).
+
+## Videos
+
+- [KELICK services ad](videos/kelick-services-ad.mp4)
+- [Linux `diff` teaching Reel](videos/linux-diff-teaching-reel.mp4)
+- Daily teaching Shorts on YouTube: [@Kel_ick](https://www.youtube.com/@Kel_ick)
+
+## Find me
+
+- Website: [kelickhub.com.ng](https://kelickhub.com.ng)
+- GitHub: [github.com/k3lick](https://github.com/k3lick)
+- YouTube: [@Kel_ick](https://www.youtube.com/@Kel_ick)
+- TikTok: [@kelickhub](https://www.tiktok.com/@kelickhub)
+- Instagram: [@k3lick](https://www.instagram.com/k3lick)
+- LinkedIn: [Obi Emeka](https://www.linkedin.com/in/obi-emeka-1031b12b0)
+- X: [@obie22221](https://x.com/obie22221)
+- Selar store: [selar.com/m/kelick](https://selar.com/m/kelick)
+- Email: 01kelick@gmail.com
+
+## CVs
+
+- [AI and Automation](cv/Obi%20Emeka%20CV%20-%20AI%20and%20Automation.docx)
+- [Cybersecurity](cv/Obi%20Emeka%20CV%20-%20Cybersecurity.docx)
+- [Graphic Design and Video](cv/Obi%20Emeka%20CV%20-%20Graphic%20Design%20and%20Video.docx)

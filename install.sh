@@ -1,9 +1,27 @@
 #!/bin/sh
-# One-line Kelick installer for Linux and Termux.
+# One-line Kelick installer for Linux, macOS and Termux.
+# macOS: uses python3/pip3 if present; otherwise suggests Homebrew:
+#   brew tap k3lick/kelick && brew install kelick   (once tap exists)
+#   or: brew install pipx && pipx install kelick
 #   curl -fsSL https://raw.githubusercontent.com/k3lick/kelick/main/install.sh | sh
 # Installs the published PyPI package over HTTPS only. Idempotent:
 # re-running upgrades in place. No sudo, no shell-profile edits.
 set -eu
+OS="$(uname -s 2>/dev/null || echo unknown)"
+if [ "$OS" = "Darwin" ] && ! command -v pip3 >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then
+    echo "No pip3 found. Install with Homebrew: brew install pipx && pipx install kelick" >&2
+  else
+    echo "Install Python 3 from https://www.python.org/downloads/macos/ then: pip3 install kelick" >&2
+  fi
+  exit 1
+fi
+if command -v pipx >/dev/null 2>&1; then
+  pipx install --force kelick
+  kelick --version
+  echo "Done. Run: kelick"
+  exit 0
+fi
 if command -v pip3 >/dev/null 2>&1; then
   PIP=pip3
 elif command -v pkg >/dev/null 2>&1; then
