@@ -219,22 +219,52 @@ def splash():
     lines = SPLASH_EMBLEM + SPLASH_TEXT
     total = len(lines)
     pad = max(0, (WIDTH - 42) // 2)
-    for i, line in enumerate(lines):
-        t = i / max(total - 1, 1)
-        r, g, b = 255, int(200 * (1 - t) + 30 * t), int(40 * (1 - t))
-        if COLOUR:
-            print(" " * pad + f"\033[38;2;{r};{g};{b}m{line}{RESET}")
-        else:
-            print(" " * pad + line)
-    msg = "KNOWLEDGE IS FREE"
-    print(c(RED, msg.center(WIDTH)))
-    try:
-        input(c(GOLD, "\n      Press Enter for menu \u203a "))
-    except (EOFError, KeyboardInterrupt):
-        pass
-    sys.stdout.write("\033[H\033[2J")
-    sys.stdout.flush()
+    cols = WIDTH
 
+    def frame(heads):
+        import random as _r
+        out = ["\033[H"]
+        for i, line in enumerate(lines):
+            t = i / max(total - 1, 1)
+            r, g, b = 255, int(200 * (1 - t) + 30 * t), int(40 * (1 - t))
+            cells = []
+            for cx in range(cols):
+                ch = line[cx - pad] if pad <= cx < pad + len(line) else "\u2800"
+                if ch == "\u2800":
+                    dist = heads[cx] - i
+                    if 0 <= dist < 9:
+                        shade = "38;2;140;255;160" if dist == 0 else f"38;2;0;{max(40, 170 - dist * 16)};60"
+                        cells.append(f"\033[{shade}m{_r.choice('01<>{}[]$#')}" if COLOUR else " ")
+                    else:
+                        cells.append(" ")
+                else:
+                    cells.append(f"\033[38;2;{r};{g};{b}m{ch}" if COLOUR else ch)
+            out.append("".join(cells) + RESET)
+        out.append(c(RED, "KNOWLEDGE IS FREE".center(WIDTH)))
+        out.append(c(GOLD, "      Press Enter for menu \u203a "))
+        return "\n".join(out)
+
+    if ANIMATE:
+        import random, select
+        heads = [random.randint(-8, total) for _ in range(cols)]
+        speeds = [random.choice([1, 1, 2]) for _ in range(cols)]
+        try:
+            while True:
+                sys.stdout.write(frame(heads)); sys.stdout.flush()
+                ready, _, _ = select.select([sys.stdin], [], [], 0.09)
+                if ready:
+                    sys.stdin.readline(); break
+                heads = [h + sp if h < total + 10 else random.randint(-8, 0)
+                         for h, sp in zip(heads, speeds)]
+        except (EOFError, KeyboardInterrupt):
+            pass
+    else:
+        print(frame([ -99] * cols))
+        try:
+            input()
+        except (EOFError, KeyboardInterrupt):
+            pass
+    sys.stdout.write("\033[H\033[2J"); sys.stdout.flush()
 
 def menu():
     # Alternate screen: dashboard opens on a fresh page; exit returns
