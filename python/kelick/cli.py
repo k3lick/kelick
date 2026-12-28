@@ -278,19 +278,21 @@ def menu():
     # Alternate screen: dashboard opens on a fresh page; exit returns
     # to the terminal exactly as it was before `kelick` ran.
     if TTY:
-        sys.stdout.write("\033[?1049h\033[H\033[2J")
+        # Hide cursor and disable autowrap: full-width lines must never
+        # wrap/scroll, which caused the dashboard shake/double-print.
+        sys.stdout.write("\033[?1049h\033[?25l\033[?7l\033[H\033[2J")
         sys.stdout.flush()
     try:
         splash()
         return _menu()
     finally:
         if TTY:
-            sys.stdout.write("\033[?1049l")
+            sys.stdout.write("\033[?7h\033[?25h\033[?1049l")
             sys.stdout.flush()
 
 
 
-# --- eDEX dashboard (layout 1.2.0; matrix stopped 1.2.1) ---------------------------
+# --- eDEX dashboard (layout 1.2.0; matrix stopped 1.2.1; diff render 1.2.2) ---
 # Clean dark background on the main dashboard: no falling matrix rain
 # here (splash keeps it). Dotted gold<->red logo/borders, motion colour.
 
@@ -364,8 +366,8 @@ def _card(grid, x, y, w, h, phase):
         _put(grid, cx, cy, ch, _motion(phase), (40, 0, 0))
 
 
-def _render(grid, prompt):
-    out = ["\033[H"]
+def _render_lines(grid, prompt):
+    out = []
     for row in grid:
         line, last = [], None
         for ch, fg, bg in row:
@@ -381,7 +383,35 @@ def _render(grid, prompt):
             line.append(ch)
         out.append("".join(line) + RESET)
     out.append(prompt)
-    return "\n".join(out)
+    return out
+
+
+def _render(grid, prompt):
+    return "\033[H" + "\n".join(_render_lines(grid, prompt))
+
+
+# Diff rendering (1.2.2): remember the last dashboard frame and only
+# rewrite lines that changed, by absolute cursor positioning. No
+# full-screen clear/redraw per frame, so no shake or double-print.
+_PREV_FRAME = None  # (cols, rows, tuple-of-lines)
+
+
+def _draw_dashboard(lines, cols, rows):
+    global _PREV_FRAME
+    prev = _PREV_FRAME
+    if prev is None or prev[0] != cols or prev[1] != rows:
+        out = ["\033[H\033[2J"]
+        for i, line in enumerate(lines):
+            out.append(f"\033[{i + 1};1H{line}{RESET}\033[K")
+        sys.stdout.write("".join(out)); sys.stdout.flush()
+    else:
+        out = []
+        for i, line in enumerate(lines):
+            if i >= len(prev[2]) or prev[2][i] != line:
+                out.append(f"\033[{i + 1};1H{line}{RESET}\033[K")
+        if out:
+            sys.stdout.write("".join(out)); sys.stdout.flush()
+    _PREV_FRAME = (cols, rows, tuple(lines))
 
 
 _BRAILLE_DOTS = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)]
@@ -553,7 +583,7 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
             _put(grid,x+2,3+i,line[:w-4],_motion(i/12+phase) if i%3==0 else _WHITE,_PANEL)
         if page_note: _put(grid,x+2,1+h-2,page_note[:w-4],_RED,_PANEL)
         _keyboard(grid,kb_y,cols,phase)
-        return _render(grid,c(GOLD,prompt_text)),rows
+        return _render_lines(grid,c(GOLD,prompt_text)),rows
     _put(grid,1,0,"KELICK-OS // COMMAND CENTRE" if cols>=64 else "KELICK-OS",_GOLD)
     right=f"{clock}  FORM: {form}"
     _put(grid,max(1,cols-len(right)-1),0,right,_DIM)
@@ -642,18 +672,17 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         _panel(grid,0,y,cols,term_h,"TERMINAL",phase)
         _terminal_put(grid,2,y+1,cols-4,phase)
     _keyboard(grid,kb_y,cols,phase)
-    return _render(grid,c(GOLD,prompt_text)),rows
+    return _render_lines(grid,c(GOLD,prompt_text)),rows
 
 
 def _read_choice(rain, prompt_text, view=None):
     """Animate dashboard motion colours while waiting; return the line."""
     if not ANIMATE:
-        frame, _rows = _dashboard_frame(rain, 0.0, prompt_text, view)
-        print(frame)
+        lines, _rows = _dashboard_frame(rain, 0.0, prompt_text, view)
+        print("\n".join(lines))
         return input().strip()
     import select
     buf = ""
-    phase = 0.0
     old = None
     try:
         import termios, tty
@@ -663,10 +692,16 @@ def _read_choice(rain, prompt_text, view=None):
         old = None
     try:
         while True:
-            frame, rows = _dashboard_frame(
+            # Fixed phase: motion-colour cycling rewrote most lines
+            # every frame and shook the dashboard. The gold->red
+            # gradient stays; only clock/session/meter lines change,
+            # once a second, and diff rendering rewrites just those.
+            phase = 0.0
+            lines, rows = _dashboard_frame(
                 rain, phase, prompt_text + buf, view)
-            sys.stdout.write(frame); sys.stdout.flush()
-            ready, _, _ = select.select([sys.stdin], [], [], 0.09)
+            size = shutil.get_terminal_size((64, 24))
+            _draw_dashboard(lines, size.columns, size.lines)
+            ready, _, _ = select.select([sys.stdin], [], [], 0.2)
             if ready:
                 ch = os.read(sys.stdin.fileno(), 1).decode("utf-8", "ignore")
                 if ch in ("\r", "\n"):
@@ -678,7 +713,6 @@ def _read_choice(rain, prompt_text, view=None):
                 elif ch.isprintable() and len(buf) < 20:
                     buf += ch
             rain.advance(rows)
-            phase = (phase + 0.02) % 1.0
     finally:
         if old is not None:
             import termios
