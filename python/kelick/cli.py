@@ -290,7 +290,7 @@ def menu():
 
 
 
-# --- 3D matrix dashboard (1.1.8) -------------------------------------
+# --- matrix dashboard (1.1.8, eDEX layout 1.2.0) -------------------------------------
 # Green matrix rain falls behind floating 3D cards; dotted gold<->red
 # logo and borders, colours in motion, no solid flat background.
 
@@ -452,81 +452,208 @@ def _logo_colour(i, total, phase):
             int(45 * (1 - t)))
 
 
-def _dashboard_frame(rain, phase, prompt_text, view=None):
-    size = shutil.get_terminal_size((64, 24))
-    cols, rows = size.columns, size.lines
-    grid = _grid(cols, max(1, rows - 1), rain)
-    w = min(56, cols - 4)
-    x = max(0, (cols - w - 2) // 2)
-    if view is not None:
-        title, page_lines, page_note = view
-        h = min(rows - 2, len(page_lines) + 4)
-        y = max(0, (rows - h - 1) // 2)
-        _card(grid, x, y, w, h, phase)
-        _put(grid, x + 2, y + 1, title[:w - 4], _motion(phase))
-        for i, line in enumerate(page_lines[:h - 4]):
-            _put(grid, x + 2, y + 2 + i, line[:w - 4],
-                 _motion(i / 12 + phase) if i % 3 == 0 else (245, 245, 245))
-        if page_note:
-            _put(grid, x + 2, y + h - 2, page_note[:w - 4], (255, 40, 40))
+
+# --- eDEX-pattern dashboard (1.2.0) ----------------------------------
+# Layout inspiration: eDEX-UI command centre, original code.
+# Laptop >=100 cols three-column, tablet two-column, phone stacked.
+_START = time.time()
+_GOLD=(255,215,0); _CHAMP=(212,175,55); _RED=(255,30,36)
+_WHITE=(245,245,245); _DIM=(170,145,95); _GREEN=(0,255,90)
+_PANEL=(18,7,7); _KEYBG=(45,11,11)
+
+def _panel(grid,x,y,w,h,title,phase):
+    if w<4 or h<3: return
+    for rr in range(y,y+h):
+        for cx in range(x,x+w):
+            if 0<=rr<len(grid) and 0<=cx<len(grid[rr]):
+                grid[rr][cx]=[" ",None,_PANEL]
+    col=_motion(0.18+phase)
+    for cx in range(x+2,x+w-2):
+        _put(grid,cx,y,"─",col,_PANEL); _put(grid,cx,y+h-1,"─",col,_PANEL)
+    for rr in range(y+1,y+h-1):
+        _put(grid,x,rr,"│",col,_PANEL); _put(grid,x+w-1,rr,"│",col,_PANEL)
+    _put(grid,x,y,"╱",_GOLD,_PANEL); _put(grid,x+w-1,y,"╲",_GOLD,_PANEL)
+    _put(grid,x,y+h-1,"╲",_RED,_PANEL); _put(grid,x+w-1,y+h-1,"╱",_RED,_PANEL)
+    if h>4 and w>6:
+        _put(grid,x+1,y+1,"⌜",_GOLD,_PANEL); _put(grid,x+w-2,y+1,"⌝",_GOLD,_PANEL)
+        _put(grid,x+1,y+h-2,"⌞",_RED,_PANEL); _put(grid,x+w-2,y+h-2,"⌟",_RED,_PANEL)
+    _put(grid,x+3,y,f" {title} "[:max(0,w-6)],_GOLD,_PANEL)
+
+def _meter(grid,x,y,label,val,phase,w=12):
+    val=max(0.0,min(1.0,val)); _put(grid,x,y,label,_DIM,_PANEL)
+    filled=int(round(w*val))
+    for i in range(w):
+        _put(grid,x+len(label)+1+i,y,"█" if i<filled else "░",
+             _motion(i/max(w,1)*0.5+phase) if i<filled else (80,55,40),_PANEL)
+
+def _sysvals(phase):
+    # CPU/MEM real where the OS exposes them; NET/PWR are simulated
+    # decoration and labelled with * wherever shown.
+    try: cpu=min(1.0,os.getloadavg()[0]/max(1,os.cpu_count() or 1))
+    except Exception: cpu=0.5
+    mem=0.5
+    try:
+        info={}
+        for line in open("/proc/meminfo"):
+            k,v=line.split(":",1); info[k]=float(v.split()[0])
+        if info.get("MemTotal"): mem=1-info.get("MemAvailable",0)/info["MemTotal"]
+    except Exception: pass
+    import math
+    net=0.65+0.25*math.sin(phase*6.283); pwr=0.74
+    return cpu,mem,net,pwr
+
+def _clock_up():
+    clock=time.strftime("%H:%M:%S")
+    up=int(time.time()-_START)
+    return clock,f"{up//3600:02d}:{up%3600//60:02d}:{up%60:02d}"
+
+def _putc(grid,cx,y,text,fg,bg=None):
+    _put(grid,cx-len(text)//2,y,text,fg,bg)
+
+def _logo_put(grid,cx,y,w,phase,emblem_only=False):
+    emb=_scale_braille(SPLASH_EMBLEM,w)
+    txt=[] if emblem_only else _scale_braille(SPLASH_TEXT,w,threshold=0.55)
+    lines=emb+txt
+    for i,line in enumerate(lines):
+        _put(grid,cx-len(line)//2,y+i,line,_logo_colour(i,len(lines),phase),_PANEL)
+    return len(lines)
+
+def _menu_put(grid,x,y,phase,compact=False):
+    labels=["About me","My work","Service prices","Links","My CVs","Exit"]
+    for i,(num,_cmd,_label) in enumerate(MENU):
+        yy=y+(i if compact else i*2)
+        _put(grid,x,yy,f"[{num}]",_motion(i/10+phase),(55,13,13))
+        _put(grid,x+4,yy,labels[i],_WHITE,_PANEL)
+
+def _keyboard(grid,y,cols,phase):
+    _panel(grid,0,y,cols,4,"COMMAND KEYBOARD" if cols>=64 else "COMMAND",phase)
+    keys=["1 ABOUT","2 WORK","3 PRICES","4 LINKS","5 CVs","0 EXIT"]
+    if cols>=64:
+        kw=(cols-2)//6
+        for i,k in enumerate(keys):
+            _put(grid,1+i*kw,y+1,f"[ {k} ]".center(kw-1),_motion(i/10+phase),_KEYBG)
+            _put(grid,1+i*kw,y+2,"▔"*(kw-2),_DIM,_PANEL)
     else:
-        # Logo at natural aspect, sized to the card (preview proportions):
-        # emblem ~70% of card width, KELICK text matching, never cropped.
-        logo_w = max(20, min(28, w - 12))
-        if rows < 42:
-            logo_w = min(logo_w, 22)
-        if rows < 32:
-            logo_w = min(logo_w, 18)
-        emblem = _scale_braille(SPLASH_EMBLEM, logo_w)
-        # Keyboard-open heights: emblem only so menu+prompt stay visible.
-        text = ([] if rows < 28 else
-                _scale_braille(SPLASH_TEXT, logo_w, threshold=0.55))
-        info = ["Obi Emeka · kelickhub.com.ng",
-                "IG @k3lick · TikTok @kelickhub",
-                "YouTube @Kel_ick · Mushin, Lagos"]
-        info = [ln for ln in info if len(ln) <= w - 4]
-        if rows < 34:
-            info = info[:2]
-        if rows < 30:
-            info = info[:1]
-        if rows < 28:
-            info = []
-        header_h = 2 + len(emblem) + len(text) + 1 + len(info)
-        menu_h = 9
-        total_h = header_h + 2 + menu_h
-        # Preview layout: cards anchored near the top, prompt directly
-        # under the menu, dense rain filling the rest of the screen.
-        y = 1 if rows >= total_h + 4 else max(0, (rows - total_h - 1) // 2)
-        _card(grid, x, y, w, header_h, phase)
-        logo_lines = emblem + text
-        for i, line in enumerate(logo_lines):
-            _put(grid, x + max(1, (w - len(line)) // 2), y + 1 + i,
-                 line, _logo_colour(i, len(logo_lines), phase))
-        ky = y + 1 + len(logo_lines)
-        _put(grid, x + max(0, (w - 17) // 2), ky, "KNOWLEDGE IS FREE", (255, 30, 36))
-        for i, line in enumerate(info):
-            _put(grid, x + max(1, (w - len(line)) // 2), ky + 1 + i,
-                 line, (120, 220, 255))
-        my = y + header_h + 2
-        _card(grid, x, my, w, menu_h, phase + 0.25)
-        _put(grid, x + 2, my + 1, "☰  M E N U", _motion(phase + 0.25))
-        for i, (num, _cmd, label) in enumerate(MENU):
-            if w < 50 and num == "4":
-                label = "Links — IG, TikTok, website"
-            yy = my + 2 + i
-            _put(grid, x + 3, yy, "▓▓▓", (60, 0, 0))          # button shadow
-            _put(grid, x + 2, yy, f" {num} ", (20, 0, 0))     # 3D button face
-            for cx in range(x + 2, x + 5):
-                if 0 <= yy < rows and cx < cols:
-                    grid[yy][cx][2] = _motion(i / 6 + phase)
-            _put(grid, x + 7, yy, label[:w - 9], _motion(i / 10 + phase))
-        # Prompt inside the rain, right below the menu like the preview.
-        py = my + menu_h + 1
-        if py < rows:
-            _put(grid, x, py, prompt_text.strip()[:w], (255, 200, 40))
-            prompt_text = ""
-    prompt = c(GOLD, prompt_text)
-    return _render(grid, prompt), rows
+        kw=(cols-2)//3
+        for i,k in enumerate(keys):
+            _put(grid,1+(i%3)*kw,y+1+i//3,f"[{k}]".center(kw-1),_motion(i/10+phase),_KEYBG)
+
+def _terminal_put(grid,x,y,w,phase):
+    lines=["kelick@hub:~$ pricing",
+           "Starter ₦75,000 · Business ₦150,000",
+           "E-commerce ₦300,000 · Booking ₦250,000",
+           "Automation ₦50,000 · Linux ₦25,000",
+           "50% deposit / 50% before handover",
+           "kelick@hub:~$ ▊"]
+    for i,s in enumerate(lines):
+        _put(grid,x,y+i,s[:w],_GREEN if s.startswith("kelick") else _WHITE,_PANEL)
+
+def _dashboard_frame(rain, phase, prompt_text, view=None):
+    size=shutil.get_terminal_size((64,24)); cols,rows=size.columns,size.lines
+    gh=max(1,rows-1); grid=_grid(cols,gh,rain)
+    cpu,mem,net,pwr=_sysvals(phase); clock,up=_clock_up()
+    form="LAPTOP" if cols>=100 else "TABLET" if cols>=64 else "MOBILE"
+    if view is not None:
+        title,page_lines,page_note=view
+        kb_y=gh-4; h=max(6,kb_y-1)
+        w=min(cols,72) if cols>=64 else cols; x=max(0,(cols-w)//2)
+        _put(grid,1,0,"KELICK-OS // TERMINAL",_GOLD)
+        _put(grid,max(1,cols-24),0,f"{clock}  FORM: {form}",_DIM)
+        _panel(grid,x,1,w,h,title.strip("◆▸↗₦▤ "),phase)
+        for i,line in enumerate(page_lines[:h-4]):
+            _put(grid,x+2,3+i,line[:w-4],_motion(i/12+phase) if i%3==0 else _WHITE,_PANEL)
+        if page_note: _put(grid,x+2,1+h-2,page_note[:w-4],_RED,_PANEL)
+        _keyboard(grid,kb_y,cols,phase)
+        return _render(grid,c(GOLD,prompt_text)),rows
+    _put(grid,1,0,"KELICK-OS // COMMAND CENTRE" if cols>=64 else "KELICK-OS",_GOLD)
+    right=f"{clock}  FORM: {form}"
+    _put(grid,max(1,cols-len(right)-1),0,right,_DIM)
+    kb_y=gh-4; main_h=max(8,kb_y-1)
+    if cols>=100:  # laptop three-column
+        lw=rw=28; cw=cols-lw-rw-2; cx=lw+1; rx=cx+cw+1
+        _panel(grid,0,1,lw,main_h,"SYSTEM",phase)
+        for i,(lab,val) in enumerate([("CPU",cpu),("MEM",mem),("NET*",net),("PWR*",pwr)]):
+            _meter(grid,2,3+i*2,lab,val,phase,15)
+        _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
+        _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
+        _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
+        _put(grid,2,14,"LOC    LAGOS NG",_DIM,_PANEL)
+        _put(grid,2,16,"─ MENU ─",_GOLD,_PANEL)
+        _menu_put(grid,2,18,phase)
+        _put(grid,2,1+main_h-3,f"kelick {__version__}",_DIM,_PANEL)
+        _put(grid,2,1+main_h-2,"* simulated meter",_DIM,_PANEL)
+        th=max(8,main_h//3); lh=main_h-th
+        _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
+        logo_w=max(22,min(32,cw-24, (lh-5)*2))
+        n=_logo_put(grid,cx+cw//2,2,logo_w,phase,emblem_only=lh<16)
+        _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+        if 3+n<1+lh: _putc(grid,cx+cw//2,3+n,"DIGITAL DEVELOPER • TECHNOLOGIST",_CHAMP,_PANEL)
+        if 4+n<1+lh: _putc(grid,cx+cw//2,4+n,"CODE • INNOVATE • AUTOMATE • SECURE",_DIM,_PANEL)
+        _panel(grid,cx,1+lh,cw,th,"TERMINAL",phase)
+        _terminal_put(grid,cx+2,3+lh,cw-4,phase)
+        ph=main_h//2
+        _panel(grid,rx,1,rw,ph,"PROFILE",phase)
+        for i,s in enumerate(["Obi Emeka","AI/LLM Agent Dev","C++ · Linux Teacher","Mushin, Lagos","","IG     @k3lick","TikTok @kelickhub","YT     @Kel_ick","Web    kelickhub","       .com.ng"]):
+            if 3+i<1+ph: _put(grid,rx+2,3+i,s,_WHITE if i<4 else _CHAMP,_PANEL)
+        _panel(grid,rx,1+ph,rw,main_h-ph,"NETWORK",phase)
+        _meter(grid,rx+2,3+ph,"UP*",net,phase,14); _meter(grid,rx+2,5+ph,"DN*",mem,phase,14)
+        for i,s in enumerate(["NODES 6 COUNTRIES","OKAVANGO ● SYNC","GITHUB k3lick",f"PYPI kelick {__version__}","PACKAGES ● LIVE"]):
+            yy=7+ph+i*2
+            if yy<1+main_h: _put(grid,rx+2,yy,s,_DIM,_PANEL)
+    elif cols>=64:  # tablet two-column
+        lw=30; cw=cols-lw-1; cx=lw+1
+        _panel(grid,0,1,lw,main_h,"SYSTEM",phase)
+        for i,(lab,val) in enumerate([("CPU",cpu),("MEM",mem),("NET*",net),("PWR*",pwr)]):
+            _meter(grid,2,3+i*2,lab,val,phase,16)
+        _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
+        _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
+        _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
+        _put(grid,2,15,"─ MENU ─",_GOLD,_PANEL)
+        _menu_put(grid,2,17,phase,compact=main_h<30)
+        _put(grid,2,1+main_h-2,"* simulated meter",_DIM,_PANEL)
+        th=max(8,main_h//3); lh=main_h-th
+        _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
+        logo_w=max(20,min(30,cw-16,(lh-5)*2))
+        n=_logo_put(grid,cx+cw//2,2,logo_w,phase,emblem_only=lh<16)
+        _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+        if 3+n<1+lh: _putc(grid,cx+cw//2,3+n,"Obi Emeka · Mushin, Lagos",_CHAMP,_PANEL)
+        if 4+n<1+lh: _putc(grid,cx+cw//2,4+n,"IG @k3lick · TikTok @kelickhub",_DIM,_PANEL)
+        _panel(grid,cx,1+lh,cw,th,"TERMINAL",phase)
+        _terminal_put(grid,cx+2,3+lh,cw-4,phase)
+    else:  # phone stacked, preview proportions scaled to height
+        y=1
+        sys_h=7 if gh>=44 else 5
+        _panel(grid,0,y,cols,sys_h,"SYSTEM",phase)
+        mw=max(6,(cols-18)//2)
+        _meter(grid,2,y+1,"CPU",cpu,phase,mw); _meter(grid,cols//2+2,y+1,"MEM",mem,phase,mw)
+        if sys_h>=7:
+            _meter(grid,2,y+2,"NET*",net,phase,mw); _meter(grid,cols//2+2,y+2,"PWR*",pwr,phase,mw)
+            _put(grid,2,y+3,f"SESSION {up}  LAGOS NG",_WHITE,_PANEL)
+            _put(grid,2,y+4,"STATUS ● ONLINE",_GREEN,_PANEL)
+            _put(grid,2,y+5,f"kelick {__version__}  *sim meter",_DIM,_PANEL)
+        else:
+            _put(grid,2,y+2,f"{clock} ● ONLINE *sim",_GREEN,_PANEL)
+            _put(grid,2,y+3,f"kelick {__version__}",_DIM,_PANEL)
+        y+=sys_h
+        # Reserve menu/profile 8, terminal 6, keyboard 4, prompt row.
+        logo_h=max(9,gh-y-8-6-4)
+        _panel(grid,0,y,cols,logo_h,"KELICK // MAIN",phase)
+        logo_w=max(18,min(26,cols-14,(logo_h-4)*2))
+        n=_logo_put(grid,cols//2,y+1,logo_w,phase,emblem_only=logo_h<14)
+        if y+1+n<y+logo_h: _putc(grid,cols//2,y+1+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+        if y+2+n<y+logo_h: _putc(grid,cols//2,y+2+n,"DIGITAL DEVELOPER • TECH",_CHAMP,_PANEL)
+        y+=logo_h
+        half=cols//2
+        _panel(grid,0,y,half,8,"MENU",phase); _panel(grid,half,y,cols-half,8,"PROFILE",phase)
+        _menu_put(grid,2,y+1,phase,compact=True)
+        for i,s in enumerate(["Obi Emeka","Mushin, Lagos","IG @k3lick","TikTok @kelickhub","YT @Kel_ick","kelickhub.com.ng"]):
+            _put(grid,half+2,y+1+i,s[:cols-half-3],_WHITE if i<2 else _CHAMP,_PANEL)
+        y+=8
+        term_h=max(4,gh-y-4)
+        _panel(grid,0,y,cols,term_h,"TERMINAL",phase)
+        _terminal_put(grid,2,y+1,cols-4,phase)
+    _keyboard(grid,kb_y,cols,phase)
+    return _render(grid,c(GOLD,prompt_text)),rows
 
 
 def _read_choice(rain, prompt_text, view=None):
