@@ -290,9 +290,9 @@ def menu():
 
 
 
-# --- matrix dashboard (1.1.8, eDEX layout 1.2.0) -------------------------------------
-# Green matrix rain falls behind floating 3D cards; dotted gold<->red
-# logo and borders, colours in motion, no solid flat background.
+# --- eDEX dashboard (layout 1.2.0; matrix stopped 1.2.1) ---------------------------
+# Clean dark background on the main dashboard: no falling matrix rain
+# here (splash keeps it). Dotted gold<->red logo/borders, motion colour.
 
 def _motion(t):
     """Gold <-> red motion colour, t in [0,1)."""
@@ -320,21 +320,10 @@ class _Rain:
                           else self.random.randint(-14, 0))
 
 
-def _grid(cols, rows, rain):
-    import random as _r
-    grid = []
-    for rr in range(rows):
-        row = []
-        for cx in range(cols):
-            dists = [h - rr for h in rain.heads[cx % len(rain.heads)]]
-            dist = min((d for d in dists if d >= 0), default=99)
-            if dist < 14:
-                fg = (170, 255, 190) if dist == 0 else (0, max(50, 210 - dist * 12), 70)
-                row.append([_r.choice("01<>{}[]$#"), fg, None])
-            else:
-                row.append([" ", None, None])
-        grid.append(row)
-    return grid
+def _grid(cols, rows, rain=None):
+    # Main dashboard: clean dark background, no matrix rain (1.2.1).
+    # Matrix rain lives only on the opening splash logo screen.
+    return [[[" ", None, None] for _ in range(cols)] for _ in range(rows)]
 
 
 def _put(grid, x, y, text, fg=None, bg=None):
@@ -657,7 +646,7 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
 
 
 def _read_choice(rain, prompt_text, view=None):
-    """Animate matrix while waiting; return the entered line."""
+    """Animate dashboard motion colours while waiting; return the line."""
     if not ANIMATE:
         frame, _rows = _dashboard_frame(rain, 0.0, prompt_text, view)
         print(frame)
@@ -738,7 +727,7 @@ def _menu():
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
-        # invalid choice: redraw dashboard (matrix keeps falling)
+        # invalid choice: redraw dashboard
 
 
 def main(argv=None):
