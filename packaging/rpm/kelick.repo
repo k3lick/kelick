@@ -1,0 +1,6 @@
+[kelick]
+name=Kelick
+baseurl=https://kelickhub.com.ng/packages/rpm
+enabled=1
+gpgcheck=0
+# Set gpgcheck=1 + gpgkey once the RPM repo is GPG-signed like apt.
