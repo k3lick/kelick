@@ -1,0 +1,20 @@
+# Flatpak manifest. Build: flatpak-builder build ng.com.kelickhub.Kelick.yaml
+# Flathub route (free): PR to flathub/flathub, review applies; a CLI
+# tool is a weak Flathub fit (GUI apps preferred) — honest odds low.
+# Self-hosted repo is possible: flatpak build-export + static hosting.
+app-id: ng.com.kelickhub.Kelick
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: kelick
+finish-args:
+  - --share=network
+modules:
+  - name: kelick
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-deps kelick-1.3.0-py3-none-any.whl
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/fb/74/4c23ac1599633877fefea55f7c8b4ff782893a505fce5beb70e2a242aacc/kelick-1.3.0-py3-none-any.whl
+        sha256: 69b09e2bfe82e65421536017d74ad8d85d98cd71dde9fe57c33ae1b12c261f97
