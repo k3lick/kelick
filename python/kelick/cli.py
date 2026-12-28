@@ -305,12 +305,19 @@ class _Rain:
     def __init__(self, cols):
         import random
         self.random = random
-        self.heads = [random.randint(-8, 40) for _ in range(max(cols, 44))]
-        self.speeds = [random.choice([1, 1, 2]) for _ in self.heads]
+        n = max(cols, 44)
+        # Two falling streams per column: dense cmatrix rain.
+        self.heads = [[random.randint(-8, 40), random.randint(-30, 10)]
+                      for _ in range(n)]
+        self.speeds = [[random.choice([1, 1, 2]), random.choice([1, 2])]
+                       for _ in range(n)]
 
     def advance(self, rows):
-        self.heads = [h + sp if h < rows + 10 else self.random.randint(-8, 0)
-                      for h, sp in zip(self.heads, self.speeds)]
+        for ci, col in enumerate(self.heads):
+            for i in range(len(col)):
+                col[i] = (col[i] + self.speeds[ci][i]
+                          if col[i] < rows + 14
+                          else self.random.randint(-14, 0))
 
 
 def _grid(cols, rows, rain):
@@ -319,9 +326,10 @@ def _grid(cols, rows, rain):
     for rr in range(rows):
         row = []
         for cx in range(cols):
-            dist = rain.heads[cx % len(rain.heads)] - rr
-            if 0 <= dist < 9:
-                fg = (140, 255, 160) if dist == 0 else (0, max(40, 170 - dist * 16), 60)
+            dists = [h - rr for h in rain.heads[cx % len(rain.heads)]]
+            dist = min((d for d in dists if d >= 0), default=99)
+            if dist < 14:
+                fg = (170, 255, 190) if dist == 0 else (0, max(50, 210 - dist * 12), 70)
                 row.append([_r.choice("01<>{}[]$#"), fg, None])
             else:
                 row.append([" ", None, None])
@@ -341,7 +349,7 @@ def _put(grid, x, y, text, fg=None, bg=None):
 def _card(grid, x, y, w, h, phase):
     """Floating 3D card: offset shadow, dotted border, gradient body."""
     # 3D shadow layers, bottom-right
-    for off, col in ((2, (45, 0, 0)), (1, (90, 8, 0))):
+    for off, col in ((2, (30, 0, 0)), (1, (70, 6, 0))):
         for rr in range(y + off, y + h + off):
             for cx in range(x + off, x + w + off):
                 if 0 <= rr < len(grid) and 0 <= cx < len(grid[rr]):
@@ -387,10 +395,67 @@ def _render(grid, prompt):
     return "\n".join(out)
 
 
+_BRAILLE_DOTS = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)]
+
+
+def _scale_braille(lines, target_chars, threshold=0.34):
+    """Scale dotted braille art to target width at natural aspect.
+
+    Decodes to a dot grid, pools dots, re-encodes. Prevents the wide,
+    squished logo seen when rows were simply dropped/cropped.
+    """
+    in_w = max(len(x) for x in lines) * 2
+    in_h = len(lines) * 4
+    dots = [[False] * in_w for _ in range(in_h)]
+    for ry, line in enumerate(lines):
+        for cx, ch in enumerate(line):
+            code = ord(ch) - 0x2800
+            if 0 <= code <= 0xFF:
+                for bit, (dx, dy) in enumerate(_BRAILLE_DOTS):
+                    if code & (1 << bit):
+                        dots[ry * 4 + dy][cx * 2 + dx] = True
+    # Trim empty margins so the emblem itself is centred.
+    xs = [x for row in dots for x, v in enumerate(row) if v]
+    ys = [y for y, row in enumerate(dots) if any(row)]
+    if not xs:
+        return lines
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    dots = [row[x0:x1 + 1] for row in dots[y0:y1 + 1]]
+    in_w, in_h = x1 - x0 + 1, y1 - y0 + 1
+    out_w = target_chars * 2
+    out_h = max(4, round(in_h * out_w / in_w))
+    out = []
+    for oy in range((out_h + 3) // 4):
+        chars = []
+        for ox in range(target_chars):
+            code = 0
+            for bit, (dx, dy) in enumerate(_BRAILLE_DOTS):
+                px, py = ox * 2 + dx, oy * 4 + dy
+                # Pool source dots covered by this output dot.
+                sx0, sx1 = px * in_w // out_w, max(px * in_w // out_w + 1, (px + 1) * in_w // out_w)
+                sy0, sy1 = py * in_h // out_h, max(py * in_h // out_h + 1, (py + 1) * in_h // out_h)
+                cells = [dots[sy][sx] for sy in range(sy0, min(sy1, in_h))
+                         for sx in range(sx0, min(sx1, in_w))]
+                if cells and sum(cells) / len(cells) >= threshold:
+                    code |= 1 << bit
+            chars.append(chr(0x2800 + code))
+        out.append("".join(chars))
+    return out
+
+
+def _logo_colour(i, total, phase):
+    """Fixed gold (top) to red (base) gradient, gentle shimmer only."""
+    import math
+    t = i / max(total - 1, 1)
+    shimmer = int(12 * math.sin(phase * 6.283 + i * 0.6))
+    return (255, max(25, min(215, int(205 * (1 - t) + 32 * t) + shimmer)),
+            int(45 * (1 - t)))
+
+
 def _dashboard_frame(rain, phase, prompt_text, view=None):
     size = shutil.get_terminal_size((64, 24))
     cols, rows = size.columns, size.lines
-    grid = _grid(cols, rows, rain)
+    grid = _grid(cols, max(1, rows - 1), rain)
     w = min(56, cols - 4)
     x = max(0, (cols - w - 2) // 2)
     if view is not None:
@@ -405,30 +470,44 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         if page_note:
             _put(grid, x + 2, y + h - 2, page_note[:w - 4], (255, 40, 40))
     else:
-        emblem = SPLASH_EMBLEM[::2] if rows >= 30 else SPLASH_EMBLEM[::3]
-        text = SPLASH_TEXT[:4]
-        info = (["Obi Emeka · kelickhub.com.ng",
-                 "IG @k3lick · TikTok @kelickhub · YouTube @Kel_ick"]
-                if rows >= 32 else
-                ["Obi Emeka · kelickhub.com.ng"] if rows >= 28 else [])
+        # Logo at natural aspect, sized to the card (preview proportions):
+        # emblem ~70% of card width, KELICK text matching, never cropped.
+        logo_w = max(20, min(28, w - 12))
+        if rows < 42:
+            logo_w = min(logo_w, 22)
+        if rows < 32:
+            logo_w = min(logo_w, 18)
+        emblem = _scale_braille(SPLASH_EMBLEM, logo_w)
+        # Keyboard-open heights: emblem only so menu+prompt stay visible.
+        text = ([] if rows < 28 else
+                _scale_braille(SPLASH_TEXT, logo_w, threshold=0.55))
+        info = ["Obi Emeka · kelickhub.com.ng",
+                "IG @k3lick · TikTok @kelickhub",
+                "YouTube @Kel_ick · Mushin, Lagos"]
+        info = [ln for ln in info if len(ln) <= w - 4]
+        if rows < 34:
+            info = info[:2]
+        if rows < 30:
+            info = info[:1]
+        if rows < 28:
+            info = []
         header_h = 2 + len(emblem) + len(text) + 1 + len(info)
         menu_h = 9
-        total_h = header_h + 1 + menu_h
-        y = max(0, (rows - total_h - 1) // 2)
+        total_h = header_h + 2 + menu_h
+        # Preview layout: cards anchored near the top, prompt directly
+        # under the menu, dense rain filling the rest of the screen.
+        y = 1 if rows >= total_h + 4 else max(0, (rows - total_h - 1) // 2)
         _card(grid, x, y, w, header_h, phase)
         logo_lines = emblem + text
         for i, line in enumerate(logo_lines):
-            inner = w - 2
-            start = max(0, (len(line) - inner) // 2)
-            shown = line[start:start + inner]
-            _put(grid, x + 1 + max(0, (inner - len(shown)) // 2), y + 1 + i,
-                 shown, _motion(i / max(len(logo_lines) - 1, 1) * 0.5 + phase))
+            _put(grid, x + max(1, (w - len(line)) // 2), y + 1 + i,
+                 line, _logo_colour(i, len(logo_lines), phase))
         ky = y + 1 + len(logo_lines)
         _put(grid, x + max(0, (w - 17) // 2), ky, "KNOWLEDGE IS FREE", (255, 30, 36))
         for i, line in enumerate(info):
-            _put(grid, x + max(0, (w - len(line)) // 2), ky + 1 + i,
-                 line[:w - 2], (120, 220, 255))
-        my = y + header_h + 1
+            _put(grid, x + max(1, (w - len(line)) // 2), ky + 1 + i,
+                 line, (120, 220, 255))
+        my = y + header_h + 2
         _card(grid, x, my, w, menu_h, phase + 0.25)
         _put(grid, x + 2, my + 1, "☰  M E N U", _motion(phase + 0.25))
         for i, (num, _cmd, label) in enumerate(MENU):
@@ -437,11 +516,15 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
             yy = my + 2 + i
             _put(grid, x + 3, yy, "▓▓▓", (60, 0, 0))          # button shadow
             _put(grid, x + 2, yy, f" {num} ", (20, 0, 0))     # 3D button face
-            # recolour button face with motion colour background
             for cx in range(x + 2, x + 5):
                 if 0 <= yy < rows and cx < cols:
                     grid[yy][cx][2] = _motion(i / 6 + phase)
             _put(grid, x + 7, yy, label[:w - 9], _motion(i / 10 + phase))
+        # Prompt inside the rain, right below the menu like the preview.
+        py = my + menu_h + 1
+        if py < rows:
+            _put(grid, x, py, prompt_text.strip()[:w], (255, 200, 40))
+            prompt_text = ""
     prompt = c(GOLD, prompt_text)
     return _render(grid, prompt), rows
 
