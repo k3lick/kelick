@@ -20,24 +20,50 @@ Full biography: [BIO.md](BIO.md) · My work: [WORKS.md](WORKS.md) · CVs: [cv/](
 
 ## Install `kelick` — no git clone
 
+The quickest route, on any platform with Python:
+
 ```bash
 pip install kelick
 kelick            # bio, works, links, prices
 kelick prices     # KELICK service prices
 ```
 
-One-line installer (Linux and Termux):
+### Linux (bash) — Debian/Ubuntu
+
+One-time source setup, then install by name:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/k3lick/kelick/main/install.sh | sh
+curl -fsSL https://kelickhub.com.ng/packages/apt/kelick-archive-keyring.gpg | sudo tee /usr/share/keyrings/kelick-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/kelick-archive-keyring.gpg] https://kelickhub.com.ng/packages/apt stable main" | sudo tee /etc/apt/sources.list.d/kelick.list
+sudo apt update && sudo apt install kelick
 ```
 
-Debian/Ubuntu and Termux packages are in this repo — see [packaging/](packaging/):
+### macOS
 
 ```bash
-sudo apt install ./kelick_1.0.0_all.deb     # Debian/Ubuntu
-pkg install ./kelick_1.0.0_termux_all.deb   # Termux
+pip install kelick
+kelick
 ```
+
+### Windows (PowerShell)
+
+```powershell
+pip install kelick
+kelick
+```
+
+### Termux
+
+One-time source setup, then install by name:
+
+```bash
+mkdir -p $PREFIX/etc/apt/sources.list.d
+curl -fsSL https://kelickhub.com.ng/packages/termux/kelick-archive-keyring.gpg -o $PREFIX/etc/apt/trusted.gpg.d/kelick.gpg
+echo "deb https://kelickhub.com.ng/packages/termux stable main" > $PREFIX/etc/apt/sources.list.d/kelick.list
+pkg update && pkg install kelick
+```
+
+The same signed repositories are mirrored at [k3lick.github.io/kelick](https://k3lick.github.io/kelick/) as a fallback. Package sources and build scripts: [packaging/](packaging/).
 
 Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs) · [Web + CSS](web/)
 
@@ -65,33 +91,3 @@ Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs
 - **PR Guardian** — an AI agent that reviews pull requests for security and safety issues
 - **SentinAI Guardian** — a security guardrail tool for AI agents
 - **Okavango** — contributor to the open-source six-country African KYC and payments toolkit (Nigeria team)
-- **Agensi skill packs** — agent skills listed on [agensi.io/creators/k3lick](https://agensi.io/creators/k3lick)
-- **Kelingua** — a translator app covering 305 languages
-- **Forensic ML projects** — five honest baseline projects (image manipulation, bloodstain age, person re-identification, audio splicing, document tampering)
-- **Play builds** — HussHuss Dab Tracker, Kelick Sign Interpreter (ASL fingerspelling), Kelick X-Ray Mirror
-
-More detail in [WORKS.md](WORKS.md).
-
-## Videos
-
-- [KELICK services ad](videos/kelick-services-ad.mp4)
-- [Linux `diff` teaching Reel](videos/linux-diff-teaching-reel.mp4)
-- Daily teaching Shorts on YouTube: [@Kel_ick](https://www.youtube.com/@Kel_ick)
-
-## Find me
-
-- Website: [kelickhub.com.ng](https://kelickhub.com.ng)
-- GitHub: [github.com/k3lick](https://github.com/k3lick)
-- YouTube: [@Kel_ick](https://www.youtube.com/@Kel_ick)
-- TikTok: [@kelickhub](https://www.tiktok.com/@kelickhub)
-- Instagram: [@k3lick](https://www.instagram.com/k3lick)
-- LinkedIn: [Obi Emeka](https://www.linkedin.com/in/obi-emeka-1031b12b0)
-- X: [@obie22221](https://x.com/obie22221)
-- Selar store: [selar.com/m/kelick](https://selar.com/m/kelick)
-- Email: 01kelick@gmail.com
-
-## CVs
-
-- [AI and Automation](cv/Obi%20Emeka%20CV%20-%20AI%20and%20Automation.docx)
-- [Cybersecurity](cv/Obi%20Emeka%20CV%20-%20Cybersecurity.docx)
-- [Graphic Design and Video](cv/Obi%20Emeka%20CV%20-%20Graphic%20Design%20and%20Video.docx)
