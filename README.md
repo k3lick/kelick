@@ -71,7 +71,12 @@ pip install kelick
 kelick
 ```
 
-Homebrew formula ready in [packaging/homebrew/](packaging/homebrew/); once the tap is published: `brew tap k3lick/kelick && brew install kelick`.
+Or with Homebrew:
+
+```bash
+brew tap k3lick/kelick
+brew install kelick
+```
 
 ### Windows (PowerShell)
 
@@ -87,7 +92,14 @@ pip install kelick
 kelick
 ```
 
-Scoop, Chocolatey and winget definitions ready in [packaging/](packaging/) (`scoop/`, `chocolatey/`, `winget/`), publishing pending.
+Or with Scoop:
+
+```powershell
+scoop bucket add kelick https://github.com/k3lick/scoop-kelick
+scoop install kelick
+```
+
+Chocolatey and winget definitions are in [packaging/](packaging/) (`chocolatey/`, `winget/`), publishing pending.
 
 ### iOS
 
