@@ -27,9 +27,16 @@ class DataTests(unittest.TestCase):
 
     def test_links_https_or_contact(self):
         for key, value in data.LINKS.items():
-            if value.startswith("http"):
-                self.assertTrue(value.startswith("https://"), key)
-                self.assertNotIn(" ", value)
+            self.assertTrue(value.startswith(("https://", "mailto:")), key)
+            self.assertNotIn(" ", value)
+
+    def test_contact_actions(self):
+        self.assertEqual(data.CONTACT_ACTIONS["website"][0],
+                         "https://kelickhub.com.ng")
+        self.assertTrue(data.CONTACT_ACTIONS["whatsapp"][0].startswith(
+            "https://wa.me/2348066048530?text="))
+        self.assertTrue(data.CONTACT_ACTIONS["email"][0].startswith(
+            "mailto:obie22221@gmail.com?subject="))
 
     def test_works_https(self):
         for _name, url, _desc in data.WORKS:
@@ -48,7 +55,7 @@ class CommandTests(unittest.TestCase):
         return rc, out.getvalue()
 
     def test_each_command(self):
-        for cmd in ("bio", "works", "links", "prices", "cv", "all"):
+        for cmd in ("bio", "works", "links", "prices", "cv", "contact", "all"):
             rc, out = self.run_main([cmd])
             self.assertEqual(rc, 0, cmd)
             self.assertTrue(out.strip(), cmd)
@@ -59,6 +66,18 @@ class CommandTests(unittest.TestCase):
             self.assertIn(name, out)
             self.assertIn(f"{price:,}", out)
 
+    def test_open_commands(self):
+        opened = []
+        old = cli.open_action
+        cli.open_action = lambda name: opened.append(name) or True
+        try:
+            for cmd in ("website", "services", "whatsapp", "email", "github", "youtube", "instagram", "tiktok", "x"):
+                rc, _out = self.run_main([cmd])
+                self.assertEqual(rc, 0, cmd)
+        finally:
+            cli.open_action = old
+        self.assertEqual(opened, ["website", "services", "whatsapp", "email", "github", "youtube", "instagram", "tiktok", "x"])
+
     def test_invalid_command_exit_2(self):
         with redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit) as ctx:
@@ -67,7 +86,7 @@ class CommandTests(unittest.TestCase):
 
     def test_menu_consistency(self):
         nums = [n for n, _c, _l in cli.MENU]
-        self.assertEqual(nums, ["1", "2", "3", "4", "5", "0"])
+        self.assertEqual(nums, ["1", "2", "3", "4", "5", "6", "0"])
         for _n, cmd, _l in cli.MENU:
             if cmd != "exit":
                 self.assertIn(cmd, cli.SECTIONS)
@@ -79,6 +98,8 @@ class SafetyTests(unittest.TestCase):
         cli.COLOUR = True
         try:
             self.assertEqual(cli.link("http://x.example", "x"), "x")
+            self.assertIn("\x1b]8;;mailto:obie22221@gmail.com",
+                          cli.link(data.EMAIL_URL, "email"))
             self.assertEqual(cli.link("https://x.example/\x1b[31m", "x"), "x")
             self.assertIn("\x1b]8;;https://kelickhub.com.ng", cli.link("https://kelickhub.com.ng"))
         finally:
@@ -109,7 +130,7 @@ class ParityTests(unittest.TestCase):
         for path in (("java", "Kelick.java"), ("csharp", "Kelick.cs"), ("web", "index.html")):
             text = read(*path)
             for url in ("https://kelickhub.com.ng", "https://github.com/k3lick",
-                        "01kelick@gmail.com", "0806 604 8530"):
+                        "obie22221@gmail.com", "wa.me/2348066048530"):
                 self.assertIn(url, text, f"{path} missing {url}")
 
     def test_java_csharp_exit_codes(self):
