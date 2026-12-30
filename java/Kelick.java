@@ -42,7 +42,8 @@ public class Kelick {
             System.out.println("YouTube: https://www.youtube.com/@Kel_ick");
             System.out.println("TikTok: https://www.tiktok.com/@kelickhub");
             System.out.println("Instagram: https://www.instagram.com/k3lick");
-            System.out.println("Email: 01kelick@gmail.com  WhatsApp: 0806 604 8530\n");
+            System.out.println("Email: mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.");
+            System.out.println("WhatsApp: https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.\n");
         }
         if (cmd.equals("prices") || cmd.equals("all")) {
             for (String p : PRICES) System.out.println(p);
