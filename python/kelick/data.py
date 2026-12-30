@@ -13,9 +13,34 @@ WORKS = [
     ("Kelingua", "https://kelickhub.com.ng", "Translator app, 305 languages"),
 ]
 
+WEBSITE_URL = "https://kelickhub.com.ng"
+SERVICES_URL = "https://kelickhub.com.ng/services"
+WHATSAPP_URL = (
+    "https://wa.me/2348066048530"
+    "?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business."
+)
+EMAIL_URL = (
+    "mailto:obie22221@gmail.com"
+    "?subject=Website%20for%20my%20business"
+    "&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business."
+)
+
+# One-tap actions: label -> (URL opened, text shown in the terminal).
+CONTACT_ACTIONS = {
+    "website": (WEBSITE_URL, "kelickhub.com.ng"),
+    "services": (SERVICES_URL, "kelickhub.com.ng/services"),
+    "whatsapp": (WHATSAPP_URL, "Chat on WhatsApp"),
+    "email": (EMAIL_URL, "obie22221@gmail.com"),
+    "github": ("https://github.com/k3lick", "github.com/k3lick"),
+    "youtube": ("https://www.youtube.com/@Kel_ick", "youtube.com/@Kel_ick"),
+    "instagram": ("https://www.instagram.com/k3lick", "instagram.com/k3lick"),
+    "tiktok": ("https://www.tiktok.com/@kelickhub", "tiktok.com/@kelickhub"),
+    "x": ("https://x.com/obie22221", "x.com/obie22221"),
+}
+
 LINKS = {
-    "Website": "https://kelickhub.com.ng",
-    "Services": "https://kelickhub.com.ng/services",
+    "Website": WEBSITE_URL,
+    "Services": SERVICES_URL,
     "GitHub": "https://github.com/k3lick",
     "Profile repo": "https://github.com/k3lick/kelick",
     "YouTube": "https://www.youtube.com/@Kel_ick",
@@ -24,8 +49,8 @@ LINKS = {
     "LinkedIn": "https://www.linkedin.com/in/obi-emeka-1031b12b0",
     "X": "https://x.com/obie22221",
     "Selar": "https://selar.com/m/kelick",
-    "Email": "01kelick@gmail.com",
-    "WhatsApp": "0806 604 8530",
+    "Email": EMAIL_URL,
+    "WhatsApp": WHATSAPP_URL,
 }
 
 PRICES = [

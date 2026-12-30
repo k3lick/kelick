@@ -1,7 +1,8 @@
 """kelick — Obi Emeka in your terminal.
 
 Interactive card menu with banner, typing animation and clickable
-links. Direct commands still work: kelick bio|works|links|prices|cv
+links. Direct commands: kelick bio|works|links|prices|cv|contact
+One-tap open commands: kelick website|services|whatsapp|email|github|youtube|instagram|tiktok|x
 Colour/animation disable automatically when not a terminal, when
 NO_COLOR is set, or with KELICK_NO_ANIMATION=1.
 """
@@ -11,7 +12,7 @@ import sys
 import time
 
 from . import __version__
-from .data import BIO, LINKS, PRICES, WORKS
+from .data import BIO, CONTACT_ACTIONS, LINKS, PRICES, WORKS
 
 TTY = sys.stdout.isatty() and sys.stdin.isatty()
 COLOUR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
@@ -41,10 +42,10 @@ def c(code, text):
 
 def link(url, text=None):
     text = text or url
-    # Only https links become OSC 8 hyperlinks; anything else (or a
-    # URL carrying control characters) renders as plain text, so a
-    # bad data entry can never inject terminal escape sequences.
-    if not COLOUR or not url.startswith("https://") or any(ord(ch) < 32 for ch in url):
+    # Only https/mailto links become OSC 8 hyperlinks; anything else
+    # (or a URL carrying control characters) renders as plain text,
+    # so a bad data entry can never inject terminal escape sequences.
+    if not COLOUR or not url.startswith(("https://", "mailto:")) or any(ord(ch) < 32 for ch in url):
         return text
     # OSC 8 hyperlink — clickable in Termux and modern terminals.
     return f"\033]8;;{url}\033\\{c(CYAN, text)}\033]8;;\033\\"
@@ -166,17 +167,21 @@ def bio_lines():
             "Author and musician.",
         ]),
         ("CONTACT", [
-            "Website   kelickhub.com.ng",
-            "Email     01kelick@gmail.com",
-            "WhatsApp  0806 604 8530",
-            "GitHub    github.com/k3lick",
+            "Website   " + link(*CONTACT_ACTIONS["website"]),
+            "Services  " + link(*CONTACT_ACTIONS["services"]),
+            "Email     " + link(*CONTACT_ACTIONS["email"]),
+            "WhatsApp  " + link(*CONTACT_ACTIONS["whatsapp"]),
+            "GitHub    " + link("https://github.com/k3lick", "github.com/k3lick"),
         ]),
     ]
     out = []
     for title, items in sections:
         out.append(c(GOLD, title))
         for item in items:
-            out.extend("  " + ln for ln in textwrap.wrap(item, INNER - 2))
+            if "\033" in item:
+                out.append("  " + item)
+            else:
+                out.extend("  " + ln for ln in textwrap.wrap(item, INNER - 2))
         out.append("")
     return out[:-1]
 
@@ -193,8 +198,10 @@ def works_lines():
 def links_lines():
     width = max(len(k) for k in LINKS)
     out = []
+    labels = {"Email": "obie22221@gmail.com", "WhatsApp": "Chat on WhatsApp"}
     for key, value in LINKS.items():
-        shown = link(value, value.replace("https://", "") if WIDTH < 50 else value) if value.startswith("http") else c(CYAN, value)
+        label = labels.get(key, value.replace("https://", "") if WIDTH < 50 else value)
+        shown = link(value, label)
         out.append(f"{c(GOLD, key.ljust(width))}  {shown}")
     return out
 
@@ -207,8 +214,9 @@ def prices_lines():
         out.append(f"{name} {c(DIM, dots)} {c(GREEN, '₦' + format(price, ','))}")
     out.append("")
     out.append(c(DIM, "50% deposit · 50% before handover"))
-    out.append("Estimator  " + link("https://kelickhub.com.ng/services", "kelickhub.com.ng/services"))
-    out.append("WhatsApp   " + c(CYAN, "0806 604 8530"))
+    out.append("Estimator  " + link(*CONTACT_ACTIONS["services"]))
+    out.append("WhatsApp   " + link(*CONTACT_ACTIONS["whatsapp"]))
+    out.append("Email      " + link(*CONTACT_ACTIONS["email"]))
     return out
 
 
@@ -219,12 +227,34 @@ def cv_lines():
     ]
 
 
+def contact_lines():
+    return [
+        c(BOLD, "Interested? Tap a link, or type its letter:"),
+        "",
+        "[W] Website   " + link(*CONTACT_ACTIONS["website"]),
+        "[S] Services  " + link(*CONTACT_ACTIONS["services"]),
+        "[H] WhatsApp  " + link(*CONTACT_ACTIONS["whatsapp"]),
+        "[E] Email     " + link(*CONTACT_ACTIONS["email"]),
+        "[G] GitHub    " + link(*CONTACT_ACTIONS["github"]),
+        "[Y] YouTube   " + link(*CONTACT_ACTIONS["youtube"]),
+        "[I] Instagram " + link(*CONTACT_ACTIONS["instagram"]),
+        "[T] TikTok    " + link(*CONTACT_ACTIONS["tiktok"]),
+        "[X] X         " + link(*CONTACT_ACTIONS["x"]),
+        "",
+        c(DIM, "WhatsApp and email open with a message ready to send."),
+        c(DIM, "Direct: kelick website|whatsapp|email"),
+        c(DIM, "        kelick github|youtube|instagram"),
+        c(DIM, "        kelick tiktok|x"),
+    ]
+
+
 SECTIONS = {
     "bio": ("[1] ABOUT ME", bio_lines),
     "works": ("[2] MY WORK", works_lines),
     "prices": ("[3] SERVICE PRICES", prices_lines),
     "links": ("[4] LINKS", links_lines),
     "cv": ("[5] MY CV", cv_lines),
+    "contact": ("[6] HIRE / CONTACT", contact_lines),
 }
 
 MENU = [
@@ -233,6 +263,7 @@ MENU = [
     ("3", "prices", "SERVICE PRICES"),
     ("4", "links", "LINKS"),
     ("5", "cv", "MY CV"),
+    ("6", "contact", "HIRE / CONTACT"),
     ("0", "exit", "EXIT"),
 ]
 
@@ -680,25 +711,25 @@ def _menu_put(grid,x,y,phase,compact=False):
 
 def _keyboard(grid,y,cols,phase):
     _panel(grid,0,y,cols,4,"COMMAND KEYBOARD" if cols>=64 else "COMMAND",phase)
-    keys=["1 ABOUT ME","2 MY WORK","3 PRICES","4 LINKS","5 MY CV","0 EXIT"] if cols>=100 else ["1 ABOUT","2 WORK","3 PRICES","4 LINKS","5 MY CV","0 EXIT"]
+    keys=["1 ABOUT ME","2 MY WORK","3 PRICES","4 LINKS","5 MY CV","6 CONTACT","0 EXIT"] if cols>=100 else ["1 ABOUT","2 WORK","3 PRICES","4 LINKS","5 CV","6 CONTACT","0 EXIT"]
     if cols>=64:
-        kw=(cols-2)//6
+        kw=(cols-2)//7
         for i,k in enumerate(keys):
             _put(grid,1+i*kw,y+1,f"[ {k} ]".center(kw-1),_motion(i/10+phase),_KEYBG)
             _put(grid,1+i*kw,y+2,"▔"*(kw-2),_DIM,_PANEL)
     else:
-        kw=(cols-2)//3
+        kw=(cols-2)//4
         for i,k in enumerate(keys):
-            _put(grid,1+(i%3)*kw,y+1+i//3,f"[{k}]".center(kw-1),_motion(i/10+phase),_KEYBG)
+            _put(grid,1+(i%4)*kw,y+1+i//4,f"[{k}]".center(kw-1),_motion(i/10+phase),_KEYBG)
 
-def _terminal_put(grid,x,y,w,phase):
+def _terminal_put(grid,x,y,w,phase,max_lines=6):
     lines=["kelick@hub:~$ pricing",
            "Starter ₦75,000 · Business ₦150,000",
            "E-commerce ₦300,000 · Booking ₦250,000",
            "Automation ₦50,000 · Linux ₦25,000",
            "50% deposit / 50% before handover",
            "kelick@hub:~$ ▊"]
-    for i,s in enumerate(lines):
+    for i,s in enumerate(lines[:max_lines]):
         _put(grid,x,y+i,s[:w],_GREEN if s.startswith("kelick") else _WHITE,_PANEL)
 
 def _dashboard_frame(rain, phase, prompt_text, view=None):
@@ -749,7 +780,7 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         _terminal_put(grid,cx+2,3+lh,cw-4,phase)
         ph=main_h//2
         _panel(grid,rx,1,rw,ph,"PROFILE",phase)
-        for i,s in enumerate(["Obi Emeka","AI/LLM Agent Dev","C++ · Linux Teacher","Mushin, Lagos","","IG     @k3lick","TikTok @kelickhub","YT     @Kel_ick","Web    kelickhub","       .com.ng"]):
+        for i,s in enumerate(["Obi Emeka","AI/LLM Agent Dev","C++ · Linux Teacher","Mushin, Lagos","","IG     @k3lick","TikTok @kelickhub","YT     @Kel_ick","Web [W] kelickhub","       .com.ng","WhatsApp [H]","Email [E]"]):
             if 3+i<1+ph: _put(grid,rx+2,3+i,s,_WHITE if i<4 else _CHAMP,_PANEL)
         _panel(grid,rx,1+ph,rw,main_h-ph,"NETWORK",phase)
         _put(grid,rx+2,3+ph,"LINK "+(("UP "+",".join(m["net_up"]))[:18] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
@@ -799,7 +830,7 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
             _put(grid,2,y+3,f"kelick {__version__}  SESSION {up}",_DIM,_PANEL)
         y+=sys_h
         # Reserve menu/profile 8, terminal 6, keyboard 4, prompt row.
-        logo_h=max(9,gh-y-8-6-4)
+        logo_h=max(9,gh-y-9-6-4)
         _panel(grid,0,y,cols,logo_h,"KELICK // MAIN",phase)
         logo_w=max(18,min(26,cols-14,(logo_h-4)*2))
         n=_logo_put(grid,cols//2,y+1,logo_w,phase,emblem_only=logo_h<14)
@@ -807,14 +838,14 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         if y+2+n<y+logo_h: _putc(grid,cols//2,y+2+n,"DIGITAL DEVELOPER • TECH",_CHAMP,_PANEL)
         y+=logo_h
         half=cols//2
-        _panel(grid,0,y,half,8,"MENU",phase); _panel(grid,half,y,cols-half,8,"PROFILE",phase)
+        _panel(grid,0,y,half,9,"MENU",phase); _panel(grid,half,y,cols-half,9,"PROFILE",phase)
         _menu_put(grid,2,y+1,phase,compact=True)
-        for i,s in enumerate(["Obi Emeka","Mushin, Lagos","IG @k3lick","TikTok @kelickhub","YT @Kel_ick","kelickhub.com.ng"]):
+        for i,s in enumerate(["Obi Emeka","Mushin, Lagos","IG @k3lick","TikTok @kelickhub","YT @Kel_ick","kelickhub.com.ng","[W]Web [H]WA [E]Mail"]):
             _put(grid,half+2,y+1+i,s[:cols-half-3],_WHITE if i<2 else _CHAMP,_PANEL)
-        y+=8
+        y+=9
         term_h=max(4,gh-y-4)
         _panel(grid,0,y,cols,term_h,"TERMINAL",phase)
-        _terminal_put(grid,2,y+1,cols-4,phase)
+        _terminal_put(grid,2,y+1,cols-4,phase,max_lines=max(1,term_h-2))
     _keyboard(grid,kb_y,cols,phase)
     return _render_lines(grid,c(GOLD,prompt_text)),rows
 
@@ -914,16 +945,51 @@ def _exit_sequence(rain):
     return True
 
 
+def open_action(name):
+    """Open a fixed contact URL in the browser/WhatsApp/mail app."""
+    url, label = CONTACT_ACTIONS[name]
+    import shutil as _sh
+    import subprocess
+    opener = None
+    if os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", ""):
+        opener = _sh.which("termux-open-url")
+    if opener:
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        return True
+    if sys.platform.startswith("win"):
+        os.startfile(url)  # noqa: S606 - fixed URL from data.py
+        return True
+    opener = _sh.which("open" if sys.platform == "darwin" else "xdg-open")
+    if opener:
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        return True
+    import webbrowser
+    return bool(webbrowser.open(url))
+
+
 def _menu():
     rain = _Rain(shutil.get_terminal_size((64, 24)).columns)
     note = ""
     while True:
         try:
-            choice = _read_choice(rain, note + "  Tap a number 0-5 › ")
+            choice = _read_choice(rain, note + "  Tap 0-6 · W web · H WhatsApp · E email · G GitHub · Y YouTube · I IG · T TikTok · X › ")
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
         note = ""
+        action = {"w": "website", "s": "services", "h": "whatsapp",
+                  "e": "email", "g": "github",
+                  "y": "youtube", "i": "instagram", "t": "tiktok",
+                  "x": "x"}.get(choice.lower())
+        if action:
+            try:
+                open_action(action)
+                note = f"  Opening {action} ·"
+            except Exception:
+                note = f"  Could not open {action} ·"
+            continue
         picked = {num: cmd for num, cmd, _ in MENU}.get(choice)
         if picked == "exit" or choice.lower() in ("q", "quit", "exit"):
             if _exit_sequence(rain):
@@ -936,7 +1002,7 @@ def _menu():
                 print()
                 return 0
         elif choice:
-            note = "  Invalid — tap 0-5 ·"
+            note = "  Invalid — tap 0-6/W/H/E/G/Y/I/T/X ·"
         # empty/invalid choice: redraw dashboard with validation note
 
 
@@ -947,7 +1013,7 @@ def main(argv=None):
     )
     parser.add_argument("--version", action="version", version=f"kelick {__version__}")
     sub = parser.add_subparsers(dest="cmd")
-    for name in ("bio", "works", "links", "prices", "cv", "all"):
+    for name in ("bio", "works", "links", "prices", "cv", "contact", "all", "website", "services", "whatsapp", "email", "github", "youtube", "instagram", "tiktok", "x"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
 
@@ -955,12 +1021,23 @@ def main(argv=None):
         if TTY:
             return menu()
         banner()
-        for cmd in ("bio", "works", "links", "prices"):
+        for cmd in ("bio", "works", "links", "prices", "contact"):
             show(cmd)
         return 0
+    if args.cmd in CONTACT_ACTIONS:
+        banner()
+        show("contact")
+        try:
+            opened = open_action(args.cmd)
+        except Exception:
+            opened = False
+        print(f"Opening {args.cmd}: {CONTACT_ACTIONS[args.cmd][0]}"
+              if opened else
+              f"Open this link: {CONTACT_ACTIONS[args.cmd][0]}")
+        return 0 if opened else 1
     if args.cmd == "all":
         banner()
-        for cmd in ("bio", "works", "links", "prices"):
+        for cmd in ("bio", "works", "links", "prices", "contact"):
             show(cmd)
         return 0
     banner()
