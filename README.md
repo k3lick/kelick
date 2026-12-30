@@ -124,6 +124,8 @@ The same signed repositories are mirrored at [k3lick.github.io/kelick](https://k
 
 Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs) · [Web + CSS](web/)
 
+In the terminal, tap **[6] HIRE / CONTACT**, or type `W` (website), `S` (services), `H` (WhatsApp), `E` (email), `G` (GitHub), `Y` (YouTube), `I` (Instagram), `T` (TikTok) or `X`. Direct commands also work: `kelick website`, `kelick services`, `kelick whatsapp`, `kelick email`, `kelick github`, `kelick youtube`, `kelick instagram`, `kelick tiktok`, `kelick x`.
+
 ## What I do
 
 **KELICK client services** — websites and automation for businesses, priced by type with a free estimator at [kelickhub.com.ng/services](https://kelickhub.com.ng/services):
@@ -140,7 +142,7 @@ Editions: [Python](python/) · [Java](java/Kelick.java) · [C#](csharp/Kelick.cs
 | Automation | ₦50,000 |
 | Linux setup and support | ₦25,000 |
 
-50% deposit, 50% before handover. WhatsApp: **0806 604 8530** · Email: **hello@kelickhub.com.ng**
+50% deposit, 50% before handover. [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.) · [Email KELICK](mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
 
 ## Selected work
 
@@ -171,7 +173,8 @@ More detail in [WORKS.md](WORKS.md).
 - LinkedIn: [Obi Emeka](https://www.linkedin.com/in/obi-emeka-1031b12b0)
 - X: [@obie22221](https://x.com/obie22221)
 - Selar store: [selar.com/m/kelick](https://selar.com/m/kelick)
-- Email: 01kelick@gmail.com
+- Email: [obie22221@gmail.com](mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
+- WhatsApp: [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.)
 
 ## CVs
 

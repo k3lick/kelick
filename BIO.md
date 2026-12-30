@@ -29,4 +29,4 @@ He builds phone-first, on Linux, Android and Windows, and believes in showing wo
 - **Company:** KELICK
 - **Platform:** Kelick Tech Hub — kelickhub.com.ng
 - **Roles:** AI/LLM agent specialist · bug bounty hunter · graphic designer · stock auditor · teacher · author · musician
-- **Contact:** 01kelick@gmail.com · hello@kelickhub.com.ng · WhatsApp 0806 604 8530
+- **Contact:** 01kelick@gmail.com · hello@kelickhub.com.ng · [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.)
