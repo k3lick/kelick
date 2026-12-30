@@ -50,7 +50,8 @@ class Kelick
             Console.WriteLine("YouTube: https://www.youtube.com/@Kel_ick");
             Console.WriteLine("TikTok: https://www.tiktok.com/@kelickhub");
             Console.WriteLine("Instagram: https://www.instagram.com/k3lick");
-            Console.WriteLine("Email: 01kelick@gmail.com  WhatsApp: 0806 604 8530\n");
+            Console.WriteLine("Email: mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.");
+            Console.WriteLine("WhatsApp: https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.\n");
         }
         if (cmd == "prices" || cmd == "all")
         {
