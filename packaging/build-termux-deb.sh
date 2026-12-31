@@ -10,7 +10,7 @@ BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
 mkdir -p "$BUILD/DEBIAN" "$BUILD$PREFIX/lib/kelick/kelick" "$BUILD$PREFIX/bin"
 sed 's/^Depends: python3/Depends: python/' packaging/debian/control > "$BUILD/DEBIAN/control"
-cp python/kelick/__init__.py python/kelick/__main__.py python/kelick/cli.py python/kelick/data.py "$BUILD$PREFIX/lib/kelick/kelick/"
+cp python/kelick/*.py "$BUILD$PREFIX/lib/kelick/kelick/"
 cat > "$BUILD$PREFIX/bin/kelick" << WRAP
 #!$PREFIX/bin/sh
 PYTHONPATH=$PREFIX/lib/kelick exec python3 -m kelick "\$@"

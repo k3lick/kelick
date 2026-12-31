@@ -12,7 +12,7 @@ trap 'rm -rf "$BUILD"' EXIT
 mkdir -p "$BUILD/DEBIAN" "$BUILD/usr/lib/kelick" "$BUILD/usr/bin"
 cp packaging/debian/control "$BUILD/DEBIAN/control"
 mkdir -p "$BUILD/usr/lib/kelick/kelick"
-cp python/kelick/__init__.py python/kelick/__main__.py python/kelick/cli.py python/kelick/data.py "$BUILD/usr/lib/kelick/kelick/"
+cp python/kelick/*.py "$BUILD/usr/lib/kelick/kelick/"
 cat > "$BUILD/usr/bin/kelick" << 'WRAP'
 #!/bin/sh
 PYTHONPATH=/usr/lib/kelick exec python3 -m kelick "$@"
