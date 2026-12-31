@@ -36,7 +36,7 @@ class DataTests(unittest.TestCase):
         self.assertTrue(data.CONTACT_ACTIONS["whatsapp"][0].startswith(
             "https://wa.me/2348066048530?text="))
         self.assertTrue(data.CONTACT_ACTIONS["email"][0].startswith(
-            "mailto:obie22221@gmail.com?subject="))
+            "mailto:hello@kelickhub.com.ng?subject="))
 
     def test_works_https(self):
         for _name, url, _desc in data.WORKS:
@@ -98,7 +98,7 @@ class SafetyTests(unittest.TestCase):
         cli.COLOUR = True
         try:
             self.assertEqual(cli.link("http://x.example", "x"), "x")
-            self.assertIn("\x1b]8;;mailto:obie22221@gmail.com",
+            self.assertIn("\x1b]8;;mailto:hello@kelickhub.com.ng",
                           cli.link(data.EMAIL_URL, "email"))
             self.assertEqual(cli.link("https://x.example/\x1b[31m", "x"), "x")
             self.assertIn("\x1b]8;;https://kelickhub.com.ng", cli.link("https://kelickhub.com.ng"))
@@ -130,8 +130,11 @@ class ParityTests(unittest.TestCase):
         for path in (("java", "Kelick.java"), ("csharp", "Kelick.cs"), ("web", "index.html")):
             text = read(*path)
             for url in ("https://kelickhub.com.ng", "https://github.com/k3lick",
-                        "obie22221@gmail.com", "wa.me/2348066048530"):
+                        "hello@kelickhub.com.ng", "Chat on WhatsApp"):
                 self.assertIn(url, text, f"{path} missing {url}")
+        # The WhatsApp number is never displayed in terminal editions.
+        for path in (("java", "Kelick.java"), ("csharp", "Kelick.cs")):
+            self.assertNotIn("2348066048530", read(*path), path)
 
     def test_java_csharp_exit_codes(self):
         self.assertIn("System.exit(2)", read("java", "Kelick.java"))
