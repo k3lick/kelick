@@ -62,7 +62,38 @@ Everywhere else with Python:
 pip install kelick
 kelick            # bio, works, links, prices
 kelick prices     # KELICK service prices
+kelick search shop  # search services/links/commands (also /term in menu)
+kelick prices --json  # structured output for scripting
+kelick check      # self-check data integrity
+kelick doctor     # check + environment/metrics report (--json too)
 ```
+
+Terminal options (environment variables):
+
+- `NO_COLOR=1` — plain output, no colour (also honoured automatically
+  when output is piped or `TERM=dumb`)
+- `KELICK_NO_SPLASH=1` — skip the opening splash (pressing any key
+  during the splash also skips it)
+- `KELICK_REDUCED_MOTION=1` — no splash or animation
+- `KELICK_NO_ANIMATION=1` — static dashboard
+
+Exit codes: `0` ok · `1` no search match, data problem or a contact
+link could not be opened · `2` bad command line. The `KELICK_*`
+switches accept `0`/`false`/`no`/`off` as off (`NO_COLOR` follows
+no-color.org: any value, even empty, disables colour).
+
+JSON output (`--json`, schema_version 1): `kelick --json` /
+`kelick info --json` returns `{schema_version, name, brand, version,
+bio, prices_ngn: [{service, price}], payment_terms, works: [{name,
+url, description}], links, contact: {<action>: {label, url?}}, cv}`.
+WhatsApp has a label only — its URL/number is never printed.
+Section commands (`kelick prices --json`) return
+`{schema_version, <section>: ...}`; `kelick search <term> --json`
+returns `[{kind, text}]` ranked best-first and exits 1 on no match;
+`kelick check --json` returns `{schema_version, ok, version,
+problems}`; `kelick doctor --json` adds python/platform/tty/env and
+measured metrics (null = not available on this platform, never
+fabricated).
 
 ### macOS
 
@@ -142,7 +173,7 @@ In the terminal, tap **[6] HIRE / CONTACT**, or type `W` (website), `S` (service
 | Automation | ₦50,000 |
 | Linux setup and support | ₦25,000 |
 
-50% deposit, 50% before handover. [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.) · [Email KELICK](mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
+50% deposit, 50% before handover. [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.) · [Email KELICK](mailto:hello@kelickhub.com.ng?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
 
 ## Selected work
 
@@ -173,7 +204,7 @@ More detail in [WORKS.md](WORKS.md).
 - LinkedIn: [Obi Emeka](https://www.linkedin.com/in/obi-emeka-1031b12b0)
 - X: [@obie22221](https://x.com/obie22221)
 - Selar store: [selar.com/m/kelick](https://selar.com/m/kelick)
-- Email: [obie22221@gmail.com](mailto:obie22221@gmail.com?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
+- Email: [hello@kelickhub.com.ng](mailto:hello@kelickhub.com.ng?subject=Website%20for%20my%20business&body=Hello%20Kelick%2C%0A%0AI%20need%20a%20website%20for%20my%20business.)
 - WhatsApp: [Chat on WhatsApp](https://wa.me/2348066048530?text=Hello%20Kelick%2C%20I%20need%20a%20website%20for%20my%20business.)
 
 ## CVs

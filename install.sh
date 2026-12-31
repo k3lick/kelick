@@ -16,9 +16,19 @@ if [ "$OS" = "Darwin" ] && ! command -v pip3 >/dev/null 2>&1; then
   fi
   exit 1
 fi
+# kelick needs Python 3.8+; fail early with a clear message.
+if command -v python3 >/dev/null 2>&1; then
+  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || {
+    echo "kelick needs Python 3.8 or newer. Upgrade Python, then re-run." >&2
+    exit 1
+  }
+fi
 if command -v pipx >/dev/null 2>&1; then
   pipx install --force kelick
-  kelick --version
+  kelick --version 2>/dev/null || "$HOME/.local/bin/kelick" --version || {
+    echo "pipx installed kelick but it does not run; check: pipx list" >&2
+    exit 1
+  }
   echo "Done. Run: kelick"
   exit 0
 fi
