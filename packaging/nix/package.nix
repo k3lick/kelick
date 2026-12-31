@@ -4,12 +4,12 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "kelick";
-  version = "1.3.0";
+  version = "1.4.0";
   pyproject = true;
 
   src = fetchPypi {
     inherit pname version;
-    hash = "sha256-Ua+R225HoWUd2lqHrr2VIhvbfJzLZIfh9OjaGfjkbgY=";
+    hash = "sha256-qDAZEZA8L6u7LeOvdWxipGFDHdSxJg7N5iMLRwLhRz4=";
   };
 
   build-system = [ python3Packages.setuptools ];
