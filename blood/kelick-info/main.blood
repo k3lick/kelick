@@ -1,0 +1,22 @@
+/// EXPERIMENTAL Blood example for kelick — not part of any install path.
+/// Mirrors a tiny slice of `kelick prices` / `kelick contact`.
+/// Data mirrors python/kelick/data.py (single source of truth).
+/// The WhatsApp number is deliberately not in this file: contact is
+/// shown as "Chat on WhatsApp", same rule as the terminal.
+namespace kelick_info
+
+pub fn info() -> str {
+    "KELICK — Obi Emeka, Mushin, Lagos\nKNOWLEDGE IS FREE\n\nStarter website   NGN 75,000\nBusiness website  NGN 150,000\nE-commerce        NGN 300,000\nBooking site      NGN 250,000\nAutomation        NGN 50,000\nLinux support     NGN 25,000\n50% deposit / 50% before handover\n\nWebsite   kelickhub.com.ng\nServices  kelickhub.com.ng/services\nWhatsApp  Chat on WhatsApp\nEmail     hello@kelickhub.com.ng\nGitHub    github.com/k3lick\n"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(info())?
+}
+
+test "info shows prices and contact labels" {
+    let text = info()
+    assert text.contains("NGN 75,000")
+    assert text.contains("NGN 300,000")
+    assert text.contains("Chat on WhatsApp")
+    assert text.contains("kelickhub.com.ng")
+}
