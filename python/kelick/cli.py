@@ -4,36 +4,68 @@ Interactive card menu with banner, typing animation and clickable
 links. Direct commands: kelick bio|works|links|prices|cv|contact
 One-tap open commands: kelick website|services|whatsapp|email|github|youtube|instagram|tiktok|x
 Colour/animation disable automatically when not a terminal, when
-NO_COLOR is set, or with KELICK_NO_ANIMATION=1.
+NO_COLOR is set (any value, per no-color.org), on TERM=dumb, or with
+KELICK_NO_ANIMATION=1. KELICK_REDUCED_MOTION=1 also skips the splash;
+KELICK_NO_SPLASH=1 skips only the splash. Any key skips the splash.
+
+Exit codes: 0 ok · 1 no search match / data problem / open failed ·
+2 bad command line (argparse).
 """
-import argparse
+# Startup: only cheap stdlib at import time. argparse/textwrap/
+# unicodedata are imported lazily by the functions that need them,
+# so `kelick --version` and contact keys start fast on a phone.
 import os
+import re
+import shutil
 import sys
 import time
 
 from . import __version__
+from . import actions as _actions
+from . import backend as _backend
+from . import metrics as _metrics
 from .data import BIO, CONTACT_ACTIONS, LINKS, PRICES, WORKS
 
 TTY = sys.stdout.isatty() and sys.stdin.isatty()
-COLOUR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-ANIMATE = TTY and COLOUR and not os.environ.get("KELICK_NO_ANIMATION")
+_DUMB = os.environ.get("TERM", "") == "dumb"
+COLOUR = sys.stdout.isatty() and "NO_COLOR" not in os.environ and not _DUMB
+REDUCED_MOTION = _backend.env_flag("KELICK_REDUCED_MOTION")
+NO_SPLASH = REDUCED_MOTION or _backend.env_flag("KELICK_NO_SPLASH")
+ANIMATE = (TTY and not _DUMB and not REDUCED_MOTION
+           and not _backend.env_flag("KELICK_NO_ANIMATION"))
 
 RESET = "\033[0m"
 GOLD = "1;38;5;220"      # gloomy yellow / gold
 GOLD_BG = "48;5;220"
 RED = "1;38;5;196"
 RED_BG = "48;5;124"      # deep reddish background
-DARK_BG = "48;5;52"      # dark red card body
+DARK_BG = "48;2;18;7;7"  # dashboard panel body (_PANEL), near-black
+BORDER = "38;2;255;38;2"  # dashboard panel border (motion red-orange)
+CHAMP = "38;2;212;175;55"  # dashboard champagne (profile/link text)
 BLACK = "1;30"
 WHITE = "1;37"
-CYAN = "38;5;81"
-GREEN = "38;5;84"
-DIM = "2"
+CYAN = CHAMP  # links match dashboard profile gold, not cyan
+GREEN = "38;2;0;255;90"  # dashboard terminal green
+DIM = "38;2;170;145;95"  # dashboard dim tan
 BOLD = "1"
 
-import shutil
-WIDTH = max(34, min(64, shutil.get_terminal_size((64, 24)).columns - 2))
-INNER = WIDTH - 4
+def width():
+    """Card width for the CURRENT terminal size (resize-safe).
+
+    Never wider than the terminal itself, so a 34-column phone
+    terminal gets a 32-wide card instead of an overflowing 34.
+    """
+    cols = shutil.get_terminal_size((64, 24)).columns
+    return max(20, min(64, cols - 2)) if cols >= 22 else max(10, cols)
+
+
+def inner():
+    return max(8, width() - 4)
+
+
+# Back-compat snapshots for anything importing these names.
+WIDTH = width()
+INNER = inner()
 
 
 def c(code, text):
@@ -45,7 +77,7 @@ def link(url, text=None):
     # Only https/mailto links become OSC 8 hyperlinks; anything else
     # (or a URL carrying control characters) renders as plain text,
     # so a bad data entry can never inject terminal escape sequences.
-    if not COLOUR or not url.startswith(("https://", "mailto:")) or any(ord(ch) < 32 for ch in url):
+    if not COLOUR or not url.startswith(("https://", "mailto:")) or any(ord(ch) <= 32 or ord(ch) == 127 for ch in url) or "\\" in url:
         return text
     # OSC 8 hyperlink — clickable in Termux and modern terminals.
     return f"\033]8;;{url}\033\\{c(CYAN, text)}\033]8;;\033\\"
@@ -63,38 +95,67 @@ def type_out(text, delay=0.012):
     sys.stdout.write("\n")
 
 
+_OSC8_RE = re.compile(r"\033\]8;;[^\033]*\033\\")
+_ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+
+
+def strip_ansi(s):
+    return _ANSI_RE.sub("", _OSC8_RE.sub("", s))
+
+
+_UNICODEDATA = None
+
+
 def visible_len(s):
-    import re
-    s = re.sub(r"\033\]8;;[^\033]*\033\\", "", s)
-    s = re.sub(r"\033\[[0-9;]*m", "", s)
-    return len(s)
+    """Terminal cell width: wide chars count 2, combining marks 0."""
+    global _UNICODEDATA
+    if _UNICODEDATA is None:
+        import unicodedata
+        _UNICODEDATA = unicodedata
+    total = 0
+    for ch in strip_ansi(s):
+        if _UNICODEDATA.combining(ch):
+            continue
+        total += 2 if _UNICODEDATA.east_asian_width(ch) in "WF" else 1
+    return total
 
 
 def card(lines, title=None):
-    """Box card with gold border and deep-red body."""
-    top = "╔" + "═" * (WIDTH - 2) + "╗"
-    bottom = "╚" + "═" * (WIDTH - 2) + "╝"
-    print(c(GOLD, top))
-    if title:
-        t = f"  {title}  "
-        pad = WIDTH - 2 - visible_len(t)
-        print(c(GOLD, "║") + c(f"{RED_BG};{WHITE}", t + " " * pad) + c(GOLD, "║"))
-        print(c(GOLD, "╠" + "═" * (WIDTH - 2) + "╣"))
-    import textwrap as _tw
+    """Panel card in the dashboard design language (Kel, 31 Dec 2026:
+    cards must match the dashboard previews): near-black panel body,
+    thin red-orange angular border, gold title set into the top
+    border, gold/red corner ticks — same as _panel()."""
+    w, inn = width(), inner()
+    title = title or "KELICK // MAIN"
+    t = f" {title} "[:max(0, w - 6)]
+    top = (c(GOLD, "╱") + c(BORDER, "─") + c(GOLD, t)
+           + c(BORDER, "─" * max(0, w - 3 - visible_len(t)))
+           + c(GOLD, "╲"))
+    bottom = c(RED, "╲") + c(BORDER, "─" * (w - 2)) + c(RED, "╱")
+    print(top)
+    import textwrap
     wrapped = []
     for line in lines:
-        if visible_len(line) <= INNER:
+        if visible_len(line) <= inn:
             wrapped.append(line)
         else:
-            # wrap plain text; coloured long lines are shortened by caller
-            wrapped.extend(_tw.wrap(line, INNER) or [""])
-    for line in wrapped:
-        pad = INNER - visible_len(line)
-        body = "  " + line + " " * max(pad, 0) + "  "
+            # Wrap the plain text: wrapping raw escape sequences would
+            # split OSC 8 hyperlinks / colour codes mid-sequence.
+            wrapped.extend(textwrap.wrap(
+                strip_ansi(line), inn,
+                break_long_words=True, break_on_hyphens=False) or [""])
+    for i, line in enumerate(wrapped):
+        pad = inn - visible_len(line)
+        # Corner ticks inside the padding, like dashboard panels.
+        left = "⌜" if i == 0 else "⌞" if i == len(wrapped) - 1 else " "
+        right = "⌝" if i == 0 else "⌟" if i == len(wrapped) - 1 else " "
+        tick = GOLD if i == 0 else RED
+        body = (c(tick, left) + " " + line
+                + " " * max(pad, 0) + " " + c(tick, right))
         if COLOUR:
             body = body.replace(RESET, RESET + f"\033[{DARK_BG}m")
-        print(c(GOLD, "║") + c(DARK_BG, body) + c(GOLD, "║"))
-    print(c(GOLD, bottom))
+        print(c(BORDER, "│") + c(DARK_BG, body) + c(BORDER, "│"))
+    print(bottom)
 
 
 BANNER = [
@@ -108,40 +169,36 @@ BANNER = [
 
 
 def banner():
+    """Dotted gold-to-red KELICK logo panel, same as dashboard MAIN."""
+    def ctr(text, code=GOLD):
+        pad = max(0, (inner() - visible_len(text)) // 2)
+        return " " * pad + c(code, text)
+    art_w = max(16, min(34, inner()))
+    art = (_scale_braille(SPLASH_EMBLEM, art_w)
+           + _scale_braille(SPLASH_TEXT, art_w, threshold=0.55))
     lines = []
-    if WIDTH < 50:
-        # Kel's actual logo: gold <K> with lightbulb + {} mark, bold
-        lines = [
-            c(GOLD, "              \\ | /"),
-            c(GOLD, "               ({})"),
-            c(GOLD, "  ██       █  █       ██"),
-            c(GOLD, "   ██      █ █       ██"),
-            c(GOLD, "    ██     ██       ██"),
-            c(GOLD, "   ██      █ █       ██"),
-            c(GOLD, "  ██       █  █       ██"),
-            c(GOLD, "        K E L I C K"),
-            c(DIM, "     KNOWLEDGE IS FREE"),
-        ]
-        lines.append(c(BOLD, "Obi Emeka") + c(DIM, " · ") + link("https://kelickhub.com.ng", "kelickhub.com.ng"))
-        lines.append(link("https://www.instagram.com/k3lick", "IG @k3lick") + c(DIM, " · ") + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
-        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick") + c(DIM, " · Mushin"))
-        card(lines)
-        return
-    for i, line in enumerate(BANNER):
-        lines.append(c(RED if i == len(BANNER) - 1 else GOLD, line))
-    lines.append("")
-    lines.append(
-        c(BOLD, "Obi Emeka") + c(DIM, "  ·  Mushin, Lagos  ·  ")
-        + link("https://kelickhub.com.ng", "kelickhub.com.ng")
-    )
-    lines.append(c(DIM, "AI/LLM agents · Cybersecurity · Design · Teacher"))
-    lines.append(
-        link("https://www.instagram.com/k3lick", "Instagram @k3lick")
-        + c(DIM, "   ")
-        + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub")
-        + c(DIM, "   ")
-        + link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick")
-    )
+    for i, line in enumerate(art):
+        r, g, b = _logo_colour(i, len(art), 0.0)
+        lines.append(ctr(line.rstrip(), f"38;2;{r};{g};{b}"))
+    lines.append(ctr("KNOWLEDGE IS FREE", RED))
+    lines.append(ctr("DIGITAL DEVELOPER \u2022 TECH", CHAMP))
+    if width() < 50:
+        lines.append(c(BOLD, "Obi Emeka") + c(DIM, " \u00b7 ")
+                     + link("https://kelickhub.com.ng", "kelickhub.com.ng"))
+        lines.append(link("https://www.instagram.com/k3lick", "IG @k3lick")
+                     + c(DIM, " \u00b7 ")
+                     + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub"))
+        lines.append(link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick")
+                     + c(DIM, " \u00b7 Mushin"))
+    else:
+        lines.append(c(BOLD, "Obi Emeka") + c(DIM, "  \u00b7  Mushin, Lagos  \u00b7  ")
+                     + link("https://kelickhub.com.ng", "kelickhub.com.ng"))
+        lines.append(c(DIM, "AI/LLM agents \u00b7 Cybersecurity \u00b7 Design \u00b7 Teacher"))
+        lines.append(link("https://www.instagram.com/k3lick", "Instagram @k3lick")
+                     + c(DIM, "   ")
+                     + link("https://www.tiktok.com/@kelickhub", "TikTok @kelickhub")
+                     + c(DIM, "   ")
+                     + link("https://www.youtube.com/@Kel_ick", "YouTube @Kel_ick"))
     card(lines)
 
 
@@ -181,7 +238,7 @@ def bio_lines():
             if "\033" in item:
                 out.append("  " + item)
             else:
-                out.extend("  " + ln for ln in textwrap.wrap(item, INNER - 2))
+                out.extend("  " + ln for ln in textwrap.wrap(item, max(10, inner() - 2)))
         out.append("")
     return out[:-1]
 
@@ -196,22 +253,25 @@ def works_lines():
 
 
 def links_lines():
-    width = max(len(k) for k in LINKS)
+    key_w = max(len(k) for k in LINKS)
     out = []
-    labels = {"Email": "obie22221@gmail.com", "WhatsApp": "Chat on WhatsApp"}
+    labels = {"Email": "hello@kelickhub.com.ng", "WhatsApp": "Chat on WhatsApp"}
     for key, value in LINKS.items():
-        label = labels.get(key, value.replace("https://", "") if WIDTH < 50 else value)
+        label = labels.get(key, value.replace("https://www.", "").replace("https://", "") if width() < 50 else value)
         shown = link(value, label)
-        out.append(f"{c(GOLD, key.ljust(width))}  {shown}")
+        out.append(f"{c(GOLD, key.ljust(key_w))}  {shown}")
     return out
 
 
 def prices_lines():
-    width = max(len(name) for name, _ in PRICES)
+    name_w = max(len(name) for name, _ in PRICES)
     out = []
     for name, price in PRICES:
-        dots = "." * (width - len(name) + 3)
-        out.append(f"{name} {c(DIM, dots)} {c(GREEN, '₦' + format(price, ','))}")
+        amount = "₦" + format(price, ",")
+        # Dotted leader sized to the current card, never overflowing it.
+        dots = "." * max(1, min(name_w - len(name) + 3,
+                                inner() - len(name) - len(amount) - 2))
+        out.append(f"{name} {c(DIM, dots)} {c(GREEN, amount)}")
     out.append("")
     out.append(c(DIM, "50% deposit · 50% before handover"))
     out.append("Estimator  " + link(*CONTACT_ACTIONS["services"]))
@@ -231,24 +291,68 @@ def contact_lines():
     return [
         c(BOLD, "Interested? Tap a link, or type its letter:"),
         "",
-        "[W] Website   " + link(*CONTACT_ACTIONS["website"]),
-        "[S] Services  " + link(*CONTACT_ACTIONS["services"]),
-        "[H] WhatsApp  " + link(*CONTACT_ACTIONS["whatsapp"]),
-        "[E] Email     " + link(*CONTACT_ACTIONS["email"]),
-        "[G] GitHub    " + link(*CONTACT_ACTIONS["github"]),
-        "[Y] YouTube   " + link(*CONTACT_ACTIONS["youtube"]),
-        "[I] Instagram " + link(*CONTACT_ACTIONS["instagram"]),
-        "[T] TikTok    " + link(*CONTACT_ACTIONS["tiktok"]),
-        "[X] X         " + link(*CONTACT_ACTIONS["x"]),
+        c(RED, "[W]") + " Website   " + link(*CONTACT_ACTIONS["website"]),
+        c(RED, "[S]") + " Services  " + link(*CONTACT_ACTIONS["services"]),
+        c(RED, "[H]") + " WhatsApp  " + link(*CONTACT_ACTIONS["whatsapp"]),
+        c(RED, "[E]") + " Email     " + link(*CONTACT_ACTIONS["email"]),
+        c(RED, "[G]") + " GitHub    " + link(*CONTACT_ACTIONS["github"]),
+        c(RED, "[Y]") + " YouTube   " + link(*CONTACT_ACTIONS["youtube"]),
+        c(RED, "[I]") + " Instagram " + link(*CONTACT_ACTIONS["instagram"]),
+        c(RED, "[T]") + " TikTok    " + link(*CONTACT_ACTIONS["tiktok"]),
+        c(RED, "[X]") + " X         " + link(*CONTACT_ACTIONS["x"]),
         "",
-        c(DIM, "WhatsApp and email open with a message ready to send."),
-        c(DIM, "Direct: kelick website|whatsapp|email"),
-        c(DIM, "        kelick github|youtube|instagram"),
-        c(DIM, "        kelick tiktok|x"),
+        c(DIM, "WhatsApp/email open ready to send."),
+        c(DIM, "Direct: kelick whatsapp"),
+        c(DIM, "        kelick website|email|github"),
     ]
 
 
+def help_lines():
+    return [
+        c(BOLD, "Menu keys"),
+        "  1 About · 2 Work · 3 Prices · 4 Links",
+        "  5 CV · 6 Hire/Contact · 0 Exit · ? Help",
+        "  ↑/↓ + Enter select · /term search · q back",
+        "",
+        c(BOLD, "One-tap contact keys"),
+        "  W Website · S Services · H WhatsApp",
+        "  E Email · G GitHub · Y YouTube",
+        "  I Instagram · T TikTok · X",
+        "",
+        c(BOLD, "Direct commands"),
+        "  kelick bio|works|prices|links|cv|contact",
+        "  kelick search <term> · kelick check · kelick doctor",
+        "  kelick prices --json · kelick --quiet whatsapp",
+        "  kelick website|whatsapp|email|github",
+        "  kelick --version · kelick --help",
+        "",
+        c(DIM, "NO_COLOR=1 plain output"),
+        c(DIM, "KELICK_NO_SPLASH=1 skip splash (any key does)"),
+        c(DIM, "KELICK_REDUCED_MOTION=1 no splash/animation"),
+        c(DIM, "KELICK_NO_ANIMATION=1 static dashboard"),
+    ]
+
+
+COMMANDS = _backend.COMMANDS
+search_results = _backend.search_results
+info_dict = _backend.info_dict
+def validate_data():
+    # Pass current module globals so tests/tools patching cli.*
+    # still exercise the real validator.
+    return _backend.validate_data(PRICES, WORKS, LINKS, CONTACT_ACTIONS)
+
+
+def search_lines(term):
+    hits = search_results(term)
+    if not hits:
+        return [f"No matches for '{term}'.",
+                c(DIM, "Try: shop, linux, whatsapp, prices, github")]
+    return [f"{c(GOLD, kind.ljust(7))} {text}" for kind, text in hits]
+
+
+
 SECTIONS = {
+    "help": ("[?] HELP", help_lines),
     "bio": ("[1] ABOUT ME", bio_lines),
     "works": ("[2] MY WORK", works_lines),
     "prices": ("[3] SERVICE PRICES", prices_lines),
@@ -279,14 +383,17 @@ SPLASH_TEXT = ['⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⠀⢀⣀⢀⣀⣀⡀⢀⡀⠀�
 
 
 def splash():
-    lines = SPLASH_EMBLEM + SPLASH_TEXT
-    total = len(lines)
-
     def frame(heads):
         import random as _r
         size = shutil.get_terminal_size((64, 24))
         cols, rows = size.columns, size.lines
-        pad = max(0, (cols - 42) // 2)
+        # Scale the dotted logo to fit narrow/short terminals instead
+        # of clipping its right/bottom edges.
+        art_w = max(16, min(42, cols - 2, max(16, (rows - 4) * 2)))
+        lines = (_scale_braille(SPLASH_EMBLEM, art_w)
+                 + _scale_braille(SPLASH_TEXT, art_w, threshold=0.55))
+        total = len(lines)
+        pad = max(0, (cols - art_w) // 2)
         top = max(0, (rows - (total + 3)) // 2)
         out = ["\033[H"]
         for rr in range(rows):
@@ -306,11 +413,11 @@ def splash():
                     r, g, b = 255, int(200 * (1 - t) + 30 * t), int(40 * (1 - t))
                     cells.append(f"\033[38;2;{r};{g};{b}m{ch}" if COLOUR else ch)
             if rr == top + total:
-                out.append(c(RED, "KNOWLEDGE IS FREE".center(cols)))
+                out.append(c(RED, "KNOWLEDGE IS FREE"[:cols].center(cols)))
             elif rr == top + total + 2:
-                out.append(c(GOLD, "      Press Enter for menu \u203a "))
+                out.append(c(GOLD, "Press any key for menu \u203a"[:cols].center(cols)))
             else:
-                out.append("".join(cells) + RESET)
+                out.append("".join(cells) + (RESET if COLOUR else ""))
         return "\n".join(out)
 
     if ANIMATE:
@@ -318,17 +425,30 @@ def splash():
         cols = shutil.get_terminal_size((64, 24)).columns
         heads = [random.randint(-8, 40) for _ in range(max(cols, 44))]
         speeds = [random.choice([1, 1, 2]) for _ in heads]
+        # cbreak so ANY key (not only Enter) skips the splash.
+        old_term = None
+        try:
+            import termios, tty
+            old_term = termios.tcgetattr(sys.stdin.fileno())
+            tty.setcbreak(sys.stdin.fileno())
+        except Exception:
+            old_term = None
         try:
             while True:
                 sys.stdout.write(frame(heads)); sys.stdout.flush()
                 ready, _, _ = select.select([sys.stdin], [], [], 0.09)
                 if ready:
-                    sys.stdin.readline(); break
+                    os.read(sys.stdin.fileno(), 32); break
                 rows = shutil.get_terminal_size((64, 24)).lines
                 heads = [h + sp if h < rows + 10 else random.randint(-8, 0)
                          for h, sp in zip(heads, speeds)]
         except (EOFError, KeyboardInterrupt):
             pass
+        finally:
+            if old_term is not None:
+                import termios
+                termios.tcsetattr(sys.stdin.fileno(),
+                                  termios.TCSADRAIN, old_term)
     else:
         print(frame([-99] * 80))
         try:
@@ -346,6 +466,53 @@ def _restore_terminal():
             pass
 
 
+def _menu_simple():
+    """Plain card menu for tiny terminals / reduced motion.
+
+    The full dashboard needs roughly 36x22; below that panels would
+    overlap the keyboard, so fall back to readable cards instead.
+    """
+    banner()
+    note = ""
+    while True:
+        card([f"[{num}] {label}" for num, _cmd, label in MENU]
+             + ["[?] HELP", "", c(DIM, "W web · H WhatsApp · E email · G GitHub")],
+             title="KELICK MENU")
+        try:
+            choice = input(note + "  Tap 0-6 / ? / W/H/E/G/Y/I/T/X › ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        note = ""
+        action = {"w": "website", "s": "services", "h": "whatsapp",
+                  "e": "email", "g": "github", "y": "youtube",
+                  "i": "instagram", "t": "tiktok",
+                  "x": "x"}.get(choice.lower())
+        if action:
+            try:
+                open_action(action)
+                note = f"  Opening {action} ·"
+            except Exception:
+                note = f"  Could not open {action} ·"
+            continue
+        if choice in ("?", "help"):
+            show("help")
+            continue
+        if choice.startswith("/"):
+            card(search_lines(choice[1:]), title="SEARCH")
+            continue
+        if choice.lower() in ("b", "back"):
+            note = "  Already at menu ·"
+            continue
+        picked = {num: cmd for num, cmd, _ in MENU}.get(choice)
+        if picked == "exit" or choice.lower() in ("q", "quit", "exit"):
+            return 0
+        if picked:
+            show(picked)
+        elif choice:
+            note = "  Invalid — tap 0-6/?/W/H/E/G/Y/I/T/X ·"
+
+
 def menu():
     # Restore the terminal even if killed (SIGTERM/SIGHUP), not only
     # on clean exit — otherwise the shell is left in alternate screen
@@ -359,6 +526,9 @@ def menu():
             signal.signal(sig, _on_signal)
         except (ValueError, OSError):
             pass  # not main thread / unsupported: finally still covers exit
+    size = shutil.get_terminal_size((64, 24))
+    if size.columns < 36 or size.lines < 22:
+        return _menu_simple()
     # Alternate screen: dashboard opens on a fresh page; exit returns
     # to the terminal exactly as it was before `kelick` ran.
     if TTY:
@@ -367,7 +537,8 @@ def menu():
         sys.stdout.write("\033[?1049h\033[?25l\033[?7l\033[H\033[2J")
         sys.stdout.flush()
     try:
-        splash()
+        if not NO_SPLASH:
+            splash()
         return _menu()
     finally:
         _restore_terminal()
@@ -463,7 +634,7 @@ def _render_lines(grid, prompt):
                 line.append("\033[" + ";".join(codes or ["0"]) + "m")
                 last = key
             line.append(ch)
-        out.append("".join(line) + RESET)
+        out.append("".join(line) + (RESET if COLOUR else ""))
     out.append(prompt)
     return out
 
@@ -499,12 +670,18 @@ def _draw_dashboard(lines, cols, rows):
 _BRAILLE_DOTS = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)]
 
 
+_SCALE_CACHE = {}
+
+
 def _scale_braille(lines, target_chars, threshold=0.34):
     """Scale dotted braille art to target width at natural aspect.
 
     Decodes to a dot grid, pools dots, re-encodes. Prevents the wide,
     squished logo seen when rows were simply dropped/cropped.
     """
+    cache_key = (id(lines), target_chars, threshold)
+    if cache_key in _SCALE_CACHE:
+        return _SCALE_CACHE[cache_key]
     in_w = max(len(x) for x in lines) * 2
     in_h = len(lines) * 4
     dots = [[False] * in_w for _ in range(in_h)]
@@ -541,6 +718,9 @@ def _scale_braille(lines, target_chars, threshold=0.34):
                     code |= 1 << bit
             chars.append(chr(0x2800 + code))
         out.append("".join(chars))
+    if len(_SCALE_CACHE) > 64:
+        _SCALE_CACHE.clear()
+    _SCALE_CACHE[cache_key] = out
     return out
 
 
@@ -594,102 +774,43 @@ def _meter(grid,x,y,label,val,phase,w=12,text=None):
              _motion(i/max(w,1)*0.5+phase) if i<filled else (80,55,40),_PANEL)
     _put(grid,bx+w+1,y,shown,_WHITE,_PANEL)
 
-_METRIC_STATE={}
-def _read_text(path):
-    with open(path, encoding="utf-8", errors="ignore") as fh:
-        return fh.read()
+_METRIC_STATE = _metrics.STATE
+_read_text = _metrics.read_text
+_battery_text = _metrics.battery_text
 
 
 def _cpu_percent():
-    """Actual CPU utilisation from /proc/stat jiffy deltas."""
-    try:
-        parts=[int(v) for v in _read_text("/proc/stat").splitlines()[0].split()[1:]]
-    except Exception:
-        return None
-    idle=parts[3]+(parts[4] if len(parts)>4 else 0); total=sum(parts)
-    prev=_METRIC_STATE.get("cpu")
-    _METRIC_STATE["cpu"]=(idle,total)
-    if not prev or total<=prev[1]:
-        return None  # first frame: no delta yet, honest n/a
-    return min(1.0, max(0.0, 1-(idle-prev[0])/(total-prev[1])))
+    return _metrics.cpu_percent(_read_text, _METRIC_STATE)
+
 
 def _mem_percent():
-    try:
-        info={}
-        for line in _read_text("/proc/meminfo").splitlines():
-            k,v=line.split(":",1); info[k]=float(v.split()[0])
-        total=info.get("MemTotal",0); avail=info.get("MemAvailable",0)
-        if total:
-            return 1-avail/total, f"{(total-avail)/1048576:.1f}/{total/1048576:.1f}G"
-    except Exception:
-        pass
-    return None,None
+    return _metrics.mem_percent(_read_text)
+
 
 def _net_status():
-    """Real interface state + throughput delta. No fabricated values."""
-    import glob
-    up=[]; rx=tx=0
-    for path in sorted(glob.glob("/sys/class/net/*")):
-        name=path.rsplit("/",1)[-1]
-        if name=="lo": continue
-        try:
-            state=_read_text(path+"/operstate").strip()
-            rx+=int(_read_text(path+"/statistics/rx_bytes"))
-            tx+=int(_read_text(path+"/statistics/tx_bytes"))
-        except Exception:
-            continue
-        if state=="up": up.append(name)
-    now=time.time(); prev=_METRIC_STATE.get("net")
-    _METRIC_STATE["net"]=(now,rx,tx)
-    rate=None
-    if prev and now>prev[0]:
-        rate=max(0.0, ((rx-prev[1])+(tx-prev[2]))/(now-prev[0])/1024)  # KiB/s
-    return up,rate
+    return _metrics.net_status(_read_text, _METRIC_STATE)
+
 
 def _battery():
-    """Battery % where supported: sysfs, else Termux API, else n/a."""
-    import glob, json, shutil as _sh, subprocess
-    for cap in sorted(glob.glob("/sys/class/power_supply/*/capacity")):
-        try:
-            pct=min(100,max(0,int(_read_text(cap))))
-            status=""
-            try: status=_read_text(cap.replace("capacity","status")).strip()
-            except Exception: pass
-            return pct/100, f"{pct}%{chr(32)+status[:4] if status else chr(39)+chr(39)}"
-        except Exception:
-            continue
-    now=time.time(); cached=_METRIC_STATE.get("batt")
-    if cached and now-cached[0]<15:
-        return cached[1],cached[2]
-    result=(None,None)
-    exe=_sh.which("termux-battery-status")
-    if exe:
-        try:
-            out=subprocess.run([exe],capture_output=True,text=True,timeout=3)
-            data=json.loads(out.stdout); pct=min(100,max(0,int(data["percentage"])))
-            result=(pct/100,f"{pct}% {str(data.get('status',''))[:4]}".strip())
-        except Exception:
-            pass
-    _METRIC_STATE["batt"]=(now,result[0],result[1])
-    return result
+    return _metrics.battery(_read_text, _METRIC_STATE)
+
 
 def _sysvals(phase):
-    # Cache 1s: dashboard redraws at 5fps, /proc + sysfs reads and
-    # the battery subprocess must not run on every frame.
-    now=time.time(); cached=_METRIC_STATE.get("sysvals")
-    if cached and now-cached[0]<1.0:
-        return cached[1]
-    cpu=_cpu_percent(); mem,mem_text=_mem_percent()
-    up,rate=_net_status(); batt,batt_text=_battery()
-    vals={"cpu":cpu,"mem":mem,"mem_text":mem_text,"net_up":up,
-            "net_rate":rate,"batt":batt,"batt_text":batt_text}
-    _METRIC_STATE["sysvals"]=(now,vals)
-    return vals
+    return _metrics.sysvals(_read_text, _METRIC_STATE)
+
 
 def _clock_up():
     clock=time.strftime("%H:%M:%S")
     up=int(time.time()-_START)
     return clock,f"{up//3600:02d}:{up%3600//60:02d}:{up%60:02d}"
+
+def _header_clock(cols):
+    """Date + time on wide terminals, time only when space is tight."""
+    if cols>=100:
+        return time.strftime("%a %d %b %Y  %H:%M:%S")
+    if cols>=64:
+        return time.strftime("%d %b  %H:%M:%S")
+    return time.strftime("%H:%M:%S")
 
 def _putc(grid,cx,y,text,fg,bg=None):
     _put(grid,cx-len(text)//2,y,text,fg,bg)
@@ -702,12 +823,21 @@ def _logo_put(grid,cx,y,w,phase,emblem_only=False):
         _put(grid,cx-len(line)//2,y+i,line,_logo_colour(i,len(lines),phase),_PANEL)
     return len(lines)
 
+_SELECTED = 0  # arrow-key menu cursor (dashboard)
+
+
 def _menu_put(grid,x,y,phase,compact=False):
-    labels=[label for _n,_c,label in MENU]
+    # Compact (phone) panels are narrow: short labels fit without
+    # spilling over the panel border into PROFILE.
+    labels=(["ABOUT ME","MY WORK","PRICES","LINKS","MY CV","CONTACT","EXIT"]
+            if compact else [label for _n,_c,label in MENU])
     for i,(num,_cmd,_label) in enumerate(MENU):
         yy=y+(i if compact else i*2)
-        _put(grid,x,yy,f"[{num}]",_motion(i/10+phase),(55,13,13))
-        _put(grid,x+4,yy,labels[i],_WHITE,_PANEL)
+        sel = i == _SELECTED
+        bg = (90, 20, 10) if sel else _PANEL
+        _put(grid,x,yy,"▸" if sel else " ",_GOLD,bg)
+        _put(grid,x+1,yy,f"[{num}]",_motion(i/10+phase),(55,13,13))
+        _put(grid,x+5,yy,labels[i],_GOLD if sel else _WHITE,bg)
 
 def _keyboard(grid,y,cols,phase):
     _panel(grid,0,y,cols,4,"COMMAND KEYBOARD" if cols>=64 else "COMMAND",phase)
@@ -723,10 +853,13 @@ def _keyboard(grid,y,cols,phase):
             _put(grid,1+(i%4)*kw,y+1+i//4,f"[{k}]".center(kw-1),_motion(i/10+phase),_KEYBG)
 
 def _terminal_put(grid,x,y,w,phase,max_lines=6):
+    price = {name: amount for name, amount in PRICES}
+    def fmt(name):
+        return "₦" + format(price[name], ",")
     lines=["kelick@hub:~$ pricing",
-           "Starter ₦75,000 · Business ₦150,000",
-           "E-commerce ₦300,000 · Booking ₦250,000",
-           "Automation ₦50,000 · Linux ₦25,000",
+           f"Starter {fmt('Starter website')} · Business {fmt('Business website')}",
+           f"E-commerce {fmt('E-commerce')} · Booking {fmt('Booking site')}",
+           f"Automation {fmt('Automation')} · Linux {fmt('Linux support')}",
            "50% deposit / 50% before handover",
            "kelick@hub:~$ ▊"]
     for i,s in enumerate(lines[:max_lines]):
@@ -742,7 +875,8 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         kb_y=gh-4; h=max(6,kb_y-1)
         w=min(cols,72) if cols>=64 else cols; x=max(0,(cols-w)//2)
         _put(grid,1,0,"KELICK-OS // TERMINAL",_GOLD)
-        _put(grid,max(1,cols-24),0,f"{clock}  FORM: {form}",_DIM)
+        right=f"{_header_clock(cols)}  FORM: {form}"
+        _put(grid,max(1,cols-len(right)-1),0,right,_DIM)
         _panel(grid,x,1,w,h,title.strip("◆▸↗₦▤ "),phase)
         for i,line in enumerate(page_lines[:h-4]):
             _put(grid,x+2,3+i,line[:w-4],_motion(i/12+phase) if i%3==0 else _WHITE,_PANEL)
@@ -750,32 +884,34 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         _keyboard(grid,kb_y,cols,phase)
         return _render_lines(grid,c(GOLD,prompt_text)),rows
     _put(grid,1,0,"KELICK-OS // COMMAND CENTRE" if cols>=64 else "KELICK-OS",_GOLD)
-    right=f"{clock}  FORM: {form}"
+    right=f"{_header_clock(cols)}  FORM: {form}"
     _put(grid,max(1,cols-len(right)-1),0,right,_DIM)
     kb_y=gh-4; main_h=max(8,kb_y-1)
-    if cols>=100:  # laptop three-column
-        lw=rw=28; cw=cols-lw-rw-2; cx=lw+1; rx=cx+cw+1
-        _panel(grid,0,1,lw,main_h,"SYSTEM",phase)
-        _meter(grid,2,3,"CPU",cpu,phase,11)
-        _meter(grid,2,5,"MEM",mem,phase,11,text=m["mem_text"])
-        _put(grid,2,7,"NET  "+(("UP "+",".join(m["net_up"]))[:20] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
+    if cols>=100:  # laptop three-column, capped+centred past 140
+        total=min(cols,140); ox=(cols-total)//2
+        lw=rw=28; cw=total-lw-rw-2; cx=ox+lw+1; rx=cx+cw+1
+        _panel(grid,ox,1,lw,main_h,"SYSTEM",phase)
+        _meter(grid,ox+2,3,"CPU",cpu,phase,11)
+        _meter(grid,ox+2,5,"MEM",mem,phase,11,text=m["mem_text"])
+        _put(grid,ox+2,7,"NET  "+(("UP "+",".join(m["net_up"]))[:20] if m["net_up"] else "DOWN/n/a"),_GREEN if m["net_up"] else _RED,_PANEL)
         if m["net_rate"] is not None:
-            _put(grid,2,8,f"     {m['net_rate']:.0f} KiB/s",_DIM,_PANEL)
-        _meter(grid,2,9,"BAT",m["batt"],phase,11,text=m["batt_text"])
-        _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
-        _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
-        _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
-        _put(grid,2,14,"LOC    LAGOS NG",_DIM,_PANEL)
-        _put(grid,2,16,"─ MENU ─",_GOLD,_PANEL)
-        _menu_put(grid,2,18,phase)
-        _put(grid,2,1+main_h-3,f"kelick {__version__}",_DIM,_PANEL)
+            _put(grid,ox+2,8,f"     {m['net_rate']:.0f} KiB/s",_DIM,_PANEL)
+        _meter(grid,ox+2,9,"BAT",m["batt"],phase,11,text=m["batt_text"])
+        _put(grid,ox+2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
+        _put(grid,ox+2,12,f"SESSION {up}",_WHITE,_PANEL)
+        _put(grid,ox+2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
+        _put(grid,ox+2,14,"LOC    LAGOS NG",_DIM,_PANEL)
+        menu_y = 18 if main_h >= 34 else 15
+        _put(grid,ox+2,menu_y-2,"─ MENU ─",_GOLD,_PANEL)
+        _menu_put(grid,ox+2,menu_y,phase,compact=main_h<34)
+        _put(grid,ox+2,1+main_h-3,f"kelick {__version__}",_DIM,_PANEL)
         th=max(8,main_h//3); lh=main_h-th
         _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
         logo_w=max(22,min(32,cw-24, (lh-5)*2))
         n=_logo_put(grid,cx+cw//2,2,logo_w,phase,emblem_only=lh<16)
-        _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
-        if 3+n<1+lh: _putc(grid,cx+cw//2,3+n,"DIGITAL DEVELOPER • TECHNOLOGIST",_CHAMP,_PANEL)
-        if 4+n<1+lh: _putc(grid,cx+cw//2,4+n,"CODE • INNOVATE • AUTOMATE • SECURE",_DIM,_PANEL)
+        if 2+n<lh: _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+        if 3+n<lh: _putc(grid,cx+cw//2,3+n,"DIGITAL DEVELOPER • TECHNOLOGIST",_CHAMP,_PANEL)
+        if 4+n<lh: _putc(grid,cx+cw//2,4+n,"CODE • INNOVATE • AUTOMATE • SECURE",_DIM,_PANEL)
         _panel(grid,cx,1+lh,cw,th,"TERMINAL",phase)
         _terminal_put(grid,cx+2,3+lh,cw-4,phase)
         ph=main_h//2
@@ -802,15 +938,16 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
         _put(grid,2,11,f"CLOCK  {clock}",_WHITE,_PANEL)
         _put(grid,2,12,f"SESSION {up}",_WHITE,_PANEL)
         _put(grid,2,13,"STATUS ● ONLINE",_GREEN,_PANEL)
-        _put(grid,2,15,"─ MENU ─",_GOLD,_PANEL)
-        _menu_put(grid,2,17,phase,compact=main_h<30)
+        menu_y = 17 if main_h >= 32 else 15
+        _put(grid,2,menu_y-2,"─ MENU ─",_GOLD,_PANEL)
+        _menu_put(grid,2,menu_y,phase,compact=main_h<32)
         th=max(8,main_h//3); lh=main_h-th
         _panel(grid,cx,1,cw,lh,"KELICK // MAIN",phase)
         logo_w=max(20,min(30,cw-16,(lh-5)*2))
         n=_logo_put(grid,cx+cw//2,2,logo_w,phase,emblem_only=lh<16)
-        _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
-        if 3+n<1+lh: _putc(grid,cx+cw//2,3+n,"Obi Emeka · Mushin, Lagos",_CHAMP,_PANEL)
-        if 4+n<1+lh: _putc(grid,cx+cw//2,4+n,"IG @k3lick · TikTok @kelickhub",_DIM,_PANEL)
+        if 2+n<lh: _putc(grid,cx+cw//2,2+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+        if 3+n<lh: _putc(grid,cx+cw//2,3+n,"Obi Emeka · Mushin, Lagos",_CHAMP,_PANEL)
+        if 4+n<lh: _putc(grid,cx+cw//2,4+n,"IG @k3lick · TikTok @kelickhub",_DIM,_PANEL)
         _panel(grid,cx,1+lh,cw,th,"TERMINAL",phase)
         _terminal_put(grid,cx+2,3+lh,cw-4,phase)
     else:  # phone stacked, preview proportions scaled to height
@@ -829,18 +966,21 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
             _put(grid,2,y+2,f"{clock} ● ONLINE",_GREEN,_PANEL)
             _put(grid,2,y+3,f"kelick {__version__}  SESSION {up}",_DIM,_PANEL)
         y+=sys_h
-        # Reserve menu/profile 8, terminal 6, keyboard 4, prompt row.
-        logo_h=max(9,gh-y-9-6-4)
-        _panel(grid,0,y,cols,logo_h,"KELICK // MAIN",phase)
-        logo_w=max(18,min(26,cols-14,(logo_h-4)*2))
-        n=_logo_put(grid,cols//2,y+1,logo_w,phase,emblem_only=logo_h<14)
-        if y+1+n<y+logo_h: _putc(grid,cols//2,y+1+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
-        if y+2+n<y+logo_h: _putc(grid,cols//2,y+2+n,"DIGITAL DEVELOPER • TECH",_CHAMP,_PANEL)
-        y+=logo_h
+        # Reserve menu/profile 9, terminal >=4, keyboard 4. On short
+        # phone terminals (e.g. 24 rows) drop the logo panel entirely
+        # rather than letting panels overlap the keyboard.
+        logo_h=gh-y-9-4-4
+        if logo_h>=8:
+            _panel(grid,0,y,cols,logo_h,"KELICK // MAIN",phase)
+            logo_w=max(18,min(26,cols-14,(logo_h-4)*2))
+            n=_logo_put(grid,cols//2,y+1,logo_w,phase,emblem_only=logo_h<14)
+            if y+1+n<y+logo_h-1: _putc(grid,cols//2,y+1+n,"KNOWLEDGE IS FREE",_RED,_PANEL)
+            if y+2+n<y+logo_h-1: _putc(grid,cols//2,y+2+n,"DIGITAL DEVELOPER • TECH",_CHAMP,_PANEL)
+            y+=logo_h
         half=cols//2
         _panel(grid,0,y,half,9,"MENU",phase); _panel(grid,half,y,cols-half,9,"PROFILE",phase)
         _menu_put(grid,2,y+1,phase,compact=True)
-        for i,s in enumerate(["Obi Emeka","Mushin, Lagos","IG @k3lick","TikTok @kelickhub","YT @Kel_ick","kelickhub.com.ng","[W]Web [H]WA [E]Mail"]):
+        for i,s in enumerate(["Obi Emeka","Mushin, Lagos","IG @k3lick","TikTok @kelickhub","YT @Kel_ick","kelickhub.com.ng","W/H/E contact keys"]):
             _put(grid,half+2,y+1+i,s[:cols-half-3],_WHITE if i<2 else _CHAMP,_PANEL)
         y+=9
         term_h=max(4,gh-y-4)
@@ -850,14 +990,40 @@ def _dashboard_frame(rain, phase, prompt_text, view=None):
     return _render_lines(grid,c(GOLD,prompt_text)),rows
 
 
-def _read_choice(rain, prompt_text, view=None):
+def _move_selection(delta):
+    """Move the menu cursor with wrap-around; returns new index."""
+    global _SELECTED
+    _SELECTED = (_SELECTED + delta) % len(MENU)
+    return _SELECTED
+
+
+def _instant_key(ch, buf, view, selectable):
+    """Single-key actions that need no Enter, or None.
+
+    Dashboard: digits and ? act on tap (letters still need Enter so
+    typing "help" can never trigger the H WhatsApp key). Card views:
+    q/b/0 go back at once; the exit confirm takes y/n at once.
+    """
+    if buf or len(ch) != 1:
+        return None
+    if view is not None:
+        keys = "yn0" if view[0].startswith("[0]") else "qb0"
+        return ch if ch.lower() in keys else None
+    if selectable and ch in "0123456?":
+        return ch
+    return None
+
+
+def _read_choice(rain, prompt_text, view=None, selectable=False):
     """Animate dashboard motion colours while waiting; return the line."""
+    global _SELECTED
     if not ANIMATE:
         lines, _rows = _dashboard_frame(rain, 0.0, prompt_text, view)
         print("\n".join(lines))
         return input().strip()
     import select
     buf = ""
+    last_key = None
     old = None
     try:
         import termios, tty
@@ -872,14 +1038,58 @@ def _read_choice(rain, prompt_text, view=None):
             # gradient stays; only clock/session/meter lines change,
             # once a second, and diff rendering rewrites just those.
             phase = 0.0
-            lines, rows = _dashboard_frame(
-                rain, phase, prompt_text + buf, view)
             size = shutil.get_terminal_size((64, 24))
-            _draw_dashboard(lines, size.columns, size.lines)
+            rows = size.lines
+            # Only rebuild/redraw when something visible can have
+            # changed: the clock second, typed text, cursor, size or
+            # view. Between seconds the dashboard is static, so
+            # polling input no longer repaints (no flicker, less CPU
+            # on the phone). Diff rendering still rewrites only the
+            # lines that actually changed.
+            key = (int(time.time()), buf, _SELECTED,
+                   size.columns, size.lines,
+                   view[0] if view else None,
+                   tuple(view[1]) if view else None,
+                   view[2] if view else None)
+            if key != last_key:
+                last_key = key
+                lines, rows = _dashboard_frame(
+                    rain, phase, prompt_text + buf, view)
+                _draw_dashboard(lines, size.columns, size.lines)
             ready, _, _ = select.select([sys.stdin], [], [], 0.2)
             if ready:
-                ch = os.read(sys.stdin.fileno(), 1).decode("utf-8", "ignore")
+                raw = os.read(sys.stdin.fileno(), 1)
+                if not raw:
+                    raise EOFError  # stdin closed: never busy-loop
+                ch = raw.decode("utf-8", "ignore")
+                if ch == "\x1b":
+                    # Arrow keys move the menu cursor (dashboard) or
+                    # page (card view); other sequences are swallowed
+                    # so "[A" etc. never pollutes the typed choice.
+                    seq = ""
+                    while len(seq) < 8 and select.select(
+                            [sys.stdin], [], [], 0.02)[0]:
+                        nxt = os.read(sys.stdin.fileno(), 1)
+                        if not nxt:
+                            break
+                        seq += nxt.decode("utf-8", "ignore")
+                        if seq[-1].isalpha() or seq[-1] == "~":
+                            break
+                    if selectable and seq in ("[A", "OA"):
+                        _move_selection(-1)
+                    elif selectable and seq in ("[B", "OB"):
+                        _move_selection(1)
+                    elif view is not None and seq in ("[B", "OB", "[6~"):
+                        return ""  # next page
+                    elif view is not None and seq in ("[A", "OA", "[5~"):
+                        return "__prev__"
+                    continue
+                instant = _instant_key(ch, buf, view, selectable)
+                if instant is not None:
+                    return instant
                 if ch in ("\r", "\n"):
+                    if selectable and not buf.strip():
+                        return MENU[_SELECTED][0]
                     return buf.strip()
                 if ch in ("\x03", "\x04"):
                     raise KeyboardInterrupt
@@ -892,6 +1102,22 @@ def _read_choice(rain, prompt_text, view=None):
         if old is not None:
             import termios
             termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old)
+
+
+def _page_count(total, per):
+    return max(1, -(-total // max(1, per)))
+
+
+def _page_note(page, total_pages):
+    return f"page {page + 1}/{total_pages}"
+
+
+def _page_prompt(page, total_pages):
+    if total_pages <= 1:
+        return "  Enter/q › back  "
+    nxt = "Enter/↓ next" if page + 1 < total_pages else "Enter back"
+    prv = " · ↑ prev" if page > 0 else ""
+    return f"  {nxt}{prv} · q back  "
 
 
 def _show_card(rain, cmd):
@@ -908,12 +1134,39 @@ def _show_card(rain, cmd):
         rows = shutil.get_terminal_size((64, 24)).lines
         per = max(4, rows - 7)
         chunk = lines[page * per:(page + 1) * per]
-        more = (page + 1) * per < len(lines)
-        note = f"page {page + 1} — Enter for more" if more else ""
+        total_pages = _page_count(len(lines), per)
+        more = page + 1 < total_pages
         choice = _read_choice(
-            rain, "  Enter › more  ·  q back  " if more else "  Enter › back  ",
-            view=(title, chunk, note))
-        if more and choice.lower() not in ("q", "0", "back"):
+            rain, _page_prompt(page, total_pages),
+            view=(title, chunk, _page_note(page, total_pages)))
+        if choice == "__prev__":
+            page = max(0, page - 1)
+        elif more and choice.lower() not in ("q", "0", "b", "back"):
+            page += 1
+        else:
+            return
+
+
+def _show_lines(rain, title, plain_lines):
+    """Paged dashboard view for ad-hoc lines (search results)."""
+    import textwrap
+    width = max(30, min(52, shutil.get_terminal_size((64, 24)).columns - 8))
+    lines = []
+    for line in plain_lines:
+        lines.extend(textwrap.wrap(strip_ansi(line), width) or [""])
+    page = 0
+    while True:
+        rows = shutil.get_terminal_size((64, 24)).lines
+        per = max(4, rows - 7)
+        chunk = lines[page * per:(page + 1) * per]
+        total_pages = _page_count(len(lines), per)
+        more = page + 1 < total_pages
+        choice = _read_choice(
+            rain, _page_prompt(page, total_pages),
+            view=(title, chunk, _page_note(page, total_pages)))
+        if choice == "__prev__":
+            page = max(0, page - 1)
+        elif more and choice.lower() not in ("q", "0", "b", "back"):
             page += 1
         else:
             return
@@ -922,7 +1175,7 @@ def _show_card(rain, cmd):
 def _exit_sequence(rain):
     """Confirm, stop animation, closing emblem. True = exit."""
     lines = ["", "Shut down KELICK-OS?", "",
-             "[Y] EXIT    [N] BACK TO DASHBOARD", ""]
+             c(RED, "[Y]") + " EXIT    [N] BACK TO DASHBOARD", ""]
     try:
         choice = _read_choice(rain, "  Confirm exit? Y/N › ",
                               view=("[0] EXIT", lines, ""))
@@ -945,28 +1198,11 @@ def _exit_sequence(rain):
     return True
 
 
-def open_action(name):
-    """Open a fixed contact URL in the browser/WhatsApp/mail app."""
-    url, label = CONTACT_ACTIONS[name]
-    import shutil as _sh
-    import subprocess
-    opener = None
-    if os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", ""):
-        opener = _sh.which("termux-open-url")
-    if opener:
-        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
-        return True
-    if sys.platform.startswith("win"):
-        os.startfile(url)  # noqa: S606 - fixed URL from data.py
-        return True
-    opener = _sh.which("open" if sys.platform == "darwin" else "xdg-open")
-    if opener:
-        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
-        return True
-    import webbrowser
-    return bool(webbrowser.open(url))
+# URL allowlist/opener backend lives in actions.py (strict:
+# no credentials, ports, IDN lookalikes or extra mail recipients).
+_ALLOWED_HOSTS = _actions.ALLOWED_HOSTS
+_validate_action_url = _actions.validate_action_url
+open_action = _actions.open_action
 
 
 def _menu():
@@ -974,7 +1210,11 @@ def _menu():
     note = ""
     while True:
         try:
-            choice = _read_choice(rain, note + "  Tap 0-6 · W web · H WhatsApp · E email · G GitHub · Y YouTube · I IG · T TikTok · X › ")
+            cols = shutil.get_terminal_size((64, 24)).columns
+            prompt = ("  Tap 0-6 · W web · H WhatsApp · E email · G GitHub · Y YouTube · I IG · T TikTok · X › "
+                      if cols >= 100 else
+                      "  ↑↓/0-6 · W/H/E/G/Y/I/T/X · /search › ")
+            choice = _read_choice(rain, note + prompt, selectable=True)
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -990,6 +1230,23 @@ def _menu():
             except Exception:
                 note = f"  Could not open {action} ·"
             continue
+        if choice.startswith("/"):
+            try:
+                _show_lines(rain, "SEARCH", search_lines(choice[1:]))
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+            continue
+        if choice.lower() in ("b", "back"):
+            note = "  Already at dashboard ·"
+            continue
+        if choice in ("?", "help"):
+            try:
+                _show_card(rain, "help")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+            continue
         picked = {num: cmd for num, cmd, _ in MENU}.get(choice)
         if picked == "exit" or choice.lower() in ("q", "quit", "exit"):
             if _exit_sequence(rain):
@@ -1002,20 +1259,118 @@ def _menu():
                 print()
                 return 0
         elif choice:
-            note = "  Invalid — tap 0-6/W/H/E/G/Y/I/T/X ·"
+            note = "  Invalid — tap 0-6/?/W/H/E/G/Y/I/T/X ·"
         # empty/invalid choice: redraw dashboard with validation note
 
 
 def main(argv=None):
+    import argparse
     parser = argparse.ArgumentParser(
         prog="kelick",
-        description="Obi Emeka (Kelick) — bio, works, links and services.",
+        description="Obi Emeka (Kelick) — bio, works, links and services. "
+                    "Run with no command for the interactive dashboard.",
+        epilog="Contact keys in the dashboard: W website, S services, "
+               "H WhatsApp, E email (hello@kelickhub.com.ng), G GitHub, "
+               "Y YouTube, I Instagram, T TikTok, X. Environment: "
+               "NO_COLOR=1 plain output; KELICK_NO_SPLASH=1 skip splash "
+               "(any key also skips it); KELICK_REDUCED_MOTION=1 no "
+               "splash/animation; KELICK_NO_ANIMATION=1 static "
+               "dashboard. Exit codes: 0 ok, 1 no search match / data "
+               "problem / open failed, 2 bad command line.",
     )
     parser.add_argument("--version", action="version", version=f"kelick {__version__}")
+    parser.add_argument("--json", action="store_true",
+                        help="structured JSON output (bio/works/prices/links/contact/all)")
+    parser.add_argument("-q", "--quiet", action="store_true",
+                        help="quiet: no banner/card, minimal output")
     sub = parser.add_subparsers(dest="cmd")
-    for name in ("bio", "works", "links", "prices", "cv", "contact", "all", "website", "services", "whatsapp", "email", "github", "youtube", "instagram", "tiktok", "x"):
-        sub.add_parser(name)
+    help_text = {
+        "bio": "about Obi Emeka", "works": "projects and work",
+        "links": "all profile links", "prices": "service prices",
+        "cv": "CV downloads", "contact": "hire/contact actions",
+        "all": "bio, works, links, prices and contact",
+        "info": "all info (use --json for scripting)",
+        "search": "search prices/works/links/commands: kelick search shop",
+        "check": "self-check data integrity (exit 1 on problems)",
+        "doctor": "check + environment/metrics report",
+        "help": "show this help",
+        "website": "open kelickhub.com.ng",
+        "services": "open services/prices page",
+        "whatsapp": "open WhatsApp chat (number not shown)",
+        "email": "open email to hello@kelickhub.com.ng",
+        "github": "open GitHub profile", "youtube": "open YouTube channel",
+        "instagram": "open Instagram profile",
+        "tiktok": "open TikTok profile", "x": "open X profile",
+    }
+    for name, text in help_text.items():
+        sp = sub.add_parser(name, help=text)
+        sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+        sp.add_argument("-q", "--quiet", action="store_true",
+                        default=argparse.SUPPRESS)
+        if name == "search":
+            sp.add_argument("term", nargs="+", help="search term")
     args = parser.parse_args(argv)
+
+    if args.cmd == "help":
+        parser.print_help()
+        return 0
+    if args.cmd == "check":
+        problems = validate_data()
+        if getattr(args, "json", False):
+            import json
+            print(json.dumps({"schema_version": _backend.JSON_SCHEMA_VERSION,
+                              "ok": not problems, "version": __version__,
+                              "problems": problems}))
+        elif problems:
+            for prob in problems:
+                print(f"PROBLEM: {prob}")
+        elif not getattr(args, "quiet", False):
+            print(f"kelick {__version__} data OK "
+                  f"({len(PRICES)} prices, {len(WORKS)} works, "
+                  f"{len(CONTACT_ACTIONS)} contact actions)")
+        return 1 if problems else 0
+    if args.cmd == "doctor":
+        report = _backend.doctor_report()
+        if getattr(args, "json", False):
+            import json
+            print(json.dumps(report, indent=2))
+        elif not getattr(args, "quiet", False):
+            print(f"kelick {report['version']} doctor: "
+                  f"python {report['python']} · {report['platform']}"
+                  f"{' · Termux' if report['termux'] else ''}")
+            print(f"tty stdin={report['stdin_tty']} stdout={report['stdout_tty']}"
+                  f" · NO_COLOR={report['no_color']}")
+            m = report["metrics"]
+            def _pct(v):
+                return "n/a" if v is None else f"{v*100:.0f}%"
+            print(f"cpu {_pct(m['cpu'])} · mem {_pct(m['mem'])} · "
+                  f"battery {_pct(m['batt'])} · disk {_pct(m['disk'])} · "
+                  f"net {','.join(m['net_up']) or 'down'}")
+            if report["data"]["problems"]:
+                for prob in report["data"]["problems"]:
+                    print(f"PROBLEM: {prob}")
+            else:
+                print(f"data OK ({report['data']['prices']} prices, "
+                      f"{report['data']['works']} works, "
+                      f"{report['data']['contact_actions']} contact actions)")
+        return 0 if report["ok"] else 1
+    if args.cmd == "search":
+        term = " ".join(args.term)
+        if getattr(args, "json", False):
+            import json
+            hits = search_results(term)
+            print(json.dumps([{"kind": k, "text": t} for k, t in hits]))
+            return 0 if hits else 1
+        if not getattr(args, "quiet", False):
+            banner()
+        card(search_lines(term), title=f"SEARCH: {term}"[:40])
+        return 0 if search_results(term) else 1
+    if getattr(args, "json", False) and args.cmd in (
+            None, "all", "info", "bio", "works", "prices", "links", "contact", "cv"):
+        import json
+        print(json.dumps(info_dict(args.cmd or "all"), indent=2,
+                         ensure_ascii=False))
+        return 0
 
     if args.cmd is None:
         if TTY:
@@ -1025,33 +1380,59 @@ def main(argv=None):
             show(cmd)
         return 0
     if args.cmd in CONTACT_ACTIONS:
-        banner()
-        show("contact")
+        if not getattr(args, "quiet", False):
+            banner()
+            show("contact")
         try:
             opened = open_action(args.cmd)
         except Exception:
             opened = False
-        print(f"Opening {args.cmd}: {CONTACT_ACTIONS[args.cmd][0]}"
-              if opened else
-              f"Open this link: {CONTACT_ACTIONS[args.cmd][0]}")
+        # Print the display label only — never the raw URL, so the
+        # WhatsApp number inside the wa.me link is never shown.
+        label = CONTACT_ACTIONS[args.cmd][1]
+        if opened and getattr(args, "quiet", False):
+            pass  # quiet success: print nothing
+        else:
+            print(f"Opening {label} …" if opened else
+                  f"Could not open automatically — {label}")
         return 0 if opened else 1
-    if args.cmd == "all":
+    if args.cmd in ("all", "info"):
+        if getattr(args, "quiet", False):
+            for cmd in ("bio", "works", "links", "prices", "contact"):
+                show(cmd)
+            return 0
         banner()
         for cmd in ("bio", "works", "links", "prices", "contact"):
             show(cmd)
         return 0
-    banner()
+    if not getattr(args, "quiet", False):
+        banner()
     show(args.cmd)
     return 0
 
 
-if __name__ == "__main__":
+def entrypoint():
+    """Console-script entry: broken pipe / Ctrl-C exit quietly.
+
+    `kelick all | head` must not traceback; the pip console script
+    calls this, not main(), so the guard actually applies.
+    """
     try:
-        sys.exit(main())
+        rc = main()
+        sys.stdout.flush()  # surface EPIPE here, not at shutdown
+        return rc
     except BrokenPipeError:
-        # e.g. `kelick all | head` — exit quietly, no traceback.
         try:
-            sys.stdout.close()
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+            sys.stdout = open(os.devnull, "w")
         except Exception:
             pass
-        sys.exit(0)
+        return 0
+    except KeyboardInterrupt:
+        _restore_terminal()
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(entrypoint())
