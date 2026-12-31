@@ -4,7 +4,7 @@
 # review; strict is fine for this CLI.
 name: kelick
 base: core24
-version: '1.3.0'
+version: '1.4.0'
 summary: Obi Emeka (Kelick) bio, works, links and KELICK services
 description: |
   Run `kelick` for bio, works, links, KELICK service prices and CVs.
@@ -17,5 +17,5 @@ apps:
 parts:
   kelick:
     plugin: python
-    source: https://files.pythonhosted.org/packages/56/35/c2fe2a8e97af6b9f0faa14e4fd2c1845b5ecff565dac8d19fa6cdb5cabd4/kelick-1.3.0.tar.gz
+    source: https://files.pythonhosted.org/packages/12/d4/439f3be16ffc7e8bfb4df68a7d22abc08af39fec4263e13f6451f91bf38c/kelick-1.4.0.tar.gz
     python-packages: []
